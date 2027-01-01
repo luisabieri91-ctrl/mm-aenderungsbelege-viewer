@@ -80,7 +80,7 @@ in `frontend/README.md`.
 | `backend/12_ZCL_TABKEY_RESOLVER.abap` | Gemeinsame Engine der Provider: TABKEY-Zerlegung, Rücklesen und Namensauflösung als ABAP-Klasse (imperatives Gegenstück zu View 03), dazu `resolve_user_name` (USR21 · ADRP), die **Ebenenentscheidung der Filter** (`level_filter_applies` / `passes_level_filters`) und die **Werteformatierung** (`format_change_value`) |
 | `backend/13_ZI_MatChangeService.ddls` | **Service Definition** über beide Custom Entities: zwei getrennte Entity Sets (`MatChangeHeader` / `MatChangePosition`); die Haupt-UI bindet nur das Positions-Set, das Kopf-Set bleibt der Ereignis-Einstieg |
 | `frontend/freestyle/webapp/manifest.json` | **App-Descriptor der Freestyle-App** (OData V4): Service in `sap.app`, Modelle und Routing in `sap.ui5`, eine Route auf die Main-View |
-| `frontend/freestyle/webapp/view/Main.view.xml` | Die Form des Viewers: Filterleiste mit acht Feldern und Start-Button, Hinweiszeile zu den ebenensensitiven Filtern, Tab-Leiste pro Tabelle, Protokolltabelle, Aufklappbereich unter der Tabelle |
+| `frontend/freestyle/webapp/view/Main.view.xml` | Die Form des Viewers: Filterleiste mit neun Feldern und Start-Button, Hinweiszeile zu den ebenensensitiven Filtern, Tab-Leiste pro Tabelle, Protokolltabelle, Aufklappbereich unter der Tabelle |
 | `frontend/freestyle/webapp/controller/Main.controller.js` | Tab- und Spaltenwechsel, die Zähler je Tab (`$count`-Reads mit denselben Filtern), das Rendern des Aufklappbereichs (TABKEY-Zerlegung mit Quellen), der Werk-Link zurück in die Filterleiste |
 | `frontend/freestyle/webapp/Component.js` | App-Komponente der Freestyle-App (`sap.ui.core.UIComponent`, verweist auf das Manifest) |
 | `frontend/freestyle/webapp/index.html` | Startseite der Freestyle-App (UI5-Bootstrap mit ComponentSupport) |
@@ -118,7 +118,7 @@ Ablauf ist deshalb immer dreistufig:
                                  │ 3. NAMEN AUFLÖSEN               │
                                  │    Texttabellen zu jedem        │
                                  │    Segment: MAKT, T001W, T001L, │
-                                 │    T006, TVKOT/TVTWT, T005T;    │
+                                 │    T006A, TVKOT/TVTWT, T005T;   │
                                  │    USERNAME → USR21 · ADRP      │
                                  │ 4. WERTE FORMATIEREN           │
                                  │    Menge/Betrag mit Einheit     │
@@ -181,6 +181,7 @@ dem Benutzer in einem Satz, was das für ihn bedeutet.
 | Material / Artikel | `MaterialNumber` | Ein einzelner EQ-Wert wird als **Teilstring** der Materialnummer gematcht (Verhalten der Zielform); BT- und Mehrfach-Ranges gehen als Range in den `SELECT` |
 | Werk | `Plant` | **ebenensensitiv**: nur MARC / MARD |
 | Verkaufsorganisation | `SalesOrg` | **ebenensensitiv**: nur MVKE |
+| Lagerort | `StorageLocation` | **ebenensensitiv**: nur MARD |
 | Datum von / bis | `ChangeDate` | Kopfwert (CDHDR-UDATE), zeilenweise als Range angewendet; die Position trägt Datum und Uhrzeit als eigene Felder |
 | Suche | `FullTextSearch` | Filter-Only-Element der Entity (Datei 09): Teilstring über Belegnummer, Tabelle, Feld, Materialnummer, Roh-TABKEY, Benutzername und echter Name |
 | Tab | `TableName` | Ein Read pro Tab; die Zähler in den Tabs sind `$count`-Reads mit denselben Filtern |
@@ -196,7 +197,8 @@ Referenzfeld) und formatiert Mengen-, Betrags- und Dezimalfelder
 mit der Locale-Zahlform. Eine Menge erhält ihre Einheit und ein
 Betrag seine Währung, wenn die Referenz aus der Zeile selbst
 erreichbar ist: die eigene Schlüsseleinheit einer MARM-Zeile, die
-Basiseinheiten der MARA aus dem Rücklesen (GEWEI, VOLEH) und die
+Basiseinheiten der MARA aus dem Rücklesen (GEWEI, VOLEH), die
+Basiseinheit der MARA (MEINS) für die Mengenfelder der MARC und die
 Währung des Bewertungsbereichs (T001K) für die MBEW-Beträge, deren
 Dezimalstellen aus `TCURX` kommen. Alles andere — Texte, Daten,
 Codes und die `KEY`-Zeilen eines Anlegens oder Löschens — bleibt
@@ -242,7 +244,7 @@ sie leer.
 | MATNR (alle Tabellen) | MAKT.MAKTX (Session-Sprache) | `MaterialName` |
 | MARC.WERKS | T001W.NAME1 | `PlantName` |
 | MARD.LGORT | T001L.LGOBE | `StorageLocationName` |
-| MARM.MEINH | T006.MSEHT | `UnitOfMeasureText` |
+| MARM.MEINH | T006A.MSEHL | `UnitOfMeasureText` |
 | MBEW.BWKEY | T001W.NAME1 | `ValuationAreaName` |
 | MVKE.VKORG | TVKOT.VTEXT (Session-Sprache) | `SalesOrgName` |
 | MVKE.VTWEG | TVTWT.VTEXT (Session-Sprache) | `DistributionChannelName` |
