@@ -1,1 +1,120 @@
-{"_comment":"Snippet for sap.app / sap.ui5 sections of a Fiori Elements app manifest.json (OData V4, sap.fe.templates). Merge into the application generated for template 'List Report Page' (Fiori Elements Floorplan for OData V4). Service: the RAP Service Binding over ZI_MatChangeService (file 13), exposing TWO entity sets - MatChangeHeader (ZI_MatChangeHeaderCE, file 08) and MatChangePosition (ZI_MatChangePositionCE, file 09). TAB WIRING: the List Report page carries one view (tab) per entity set via settings.views.paths - tab 1 'Change Events' is bound to MatChangeHeader, tab 2 'Changed Fields' to MatChangePosition. The Filter Bar shown on entry comes from the HEADER entity's UI.SelectionFields (ChangeNumber, UserName, ChangeDate, TransactionCode - see file 14); each tab's table is configured separately under controlConfiguration with its own entity set's UI.LineItem. HAND-OVER: when the user selects a change event in tab 1 and switches to tab 2, the app passes the selected ChangeNumber as a filter into the position tab (the two sets share OBJECTCLAS + CHANGENR as their contract - there is no navigation property). In the generated app this hand-over is a small List Report extension (selection handler writing the ChangeNumber into the position view's filter bar); it cannot be expressed in the manifest alone and is therefore only configured, not implemented, in this snippet. There is deliberately NO Object Page and NO navigation: the tab switch replaces the drill-down of the classic CDS path (file 07).","sap.app":{"dataSources":{"annotation0":{"settings":{"localUri":"annotations/annotations-custom-entity.xml"},"type":"ODataAnnotation","uri":"annotations/annotations-custom-entity.xml"},"mainService":{"settings":{"annotations":["annotation0"],"localUri":"localService/mainService/metadata.xml","odataVersion":"4.0"},"type":"OData","uri":"/sap/opu/odata4/sap/ZMAT_CHANGE_SERVICE/srvd/sap/ZI_MAT_CHANGE_SERVICE/0001/"}},"id":"zmatchangeviewer","type":"application"},"sap.ui5":{"models":{"":{"dataSource":"mainService","preload":true,"settings":{"autoExpandSelect":true,"earlyRequests":true,"operationMode":"Server"}},"@i18n":{"type":"sap.ui.model.resource.ResourceModel","uri":"i18n/i18n.properties"},"i18n":{"type":"sap.ui.model.resource.ResourceModel","uri":"i18n/i18n.properties"}},"routing":{"config":{"async":true,"controlAggregation":"pages","controlId":"app","path":"zmatchangeviewer.view","routerClass":"sap.m.routing.Router","type":"View","viewType":"XML"},"routes":[{"name":"MatChangeHeaderList","pattern":":?query:","target":"MatChangeHeaderList"}],"targets":{"MatChangeHeaderList":{"id":"MatChangeHeaderList","name":"sap.fe.templates.ListReport","options":{"settings":{"controlConfiguration":{"MatChangeHeader/@com.sap.vocabularies.UI.v1.LineItem":{"tableSettings":{"enableExport":true,"selectionMode":"Single","type":"ResponsiveTable"}},"MatChangeHeader/@com.sap.vocabularies.UI.v1.SelectionFields":{"filterFields":{"*":{"conditionType":{"hideOperator":false}}}},"MatChangePosition/@com.sap.vocabularies.UI.v1.LineItem":{"tableSettings":{"enableExport":true,"selectionMode":"None","type":"ResponsiveTable"}}},"enableLazyLoading":true,"entitySet":"MatChangeHeader","initialLoad":"Enabled","variantManagement":"Page","views":{"paths":[{"entitySet":"MatChangeHeader","key":"headerTab","label":"Change Events"},{"entitySet":"MatChangePosition","key":"positionTab","label":"Changed Fields"}]}}},"type":"Component"}}}}}
+{
+  "_comment": "Snippet for sap.app / sap.ui5 sections of a Fiori Elements app manifest.json (OData V4, sap.fe.templates). Merge into the application generated for template 'List Report Page' (Fiori Elements Floorplan for OData V4). Service: the RAP Service Binding over ZI_MatChangeService (file 13), exposing TWO entity sets - MatChangeHeader (ZI_MatChangeHeaderCE, file 08) and MatChangePosition (ZI_MatChangePositionCE, file 09). TAB WIRING: the List Report page carries one view (tab) per entity set via settings.views.paths - tab 1 'Change Events' is bound to MatChangeHeader, tab 2 'Changed Fields' to MatChangePosition. The Filter Bar shown on entry comes from the HEADER entity's UI.SelectionFields (ChangeNumber, UserName, ChangeDate, TransactionCode - see file 14); each tab's table is configured separately under controlConfiguration with its own entity set's UI.LineItem. HAND-OVER: when the user selects a change event in tab 1 and switches to tab 2, the app passes the selected ChangeNumber as a filter into the position tab (the two sets share OBJECTCLAS + CHANGENR as their contract - there is no navigation property). In the generated app this hand-over is a small List Report extension (selection handler writing the ChangeNumber into the position view's filter bar); it cannot be expressed in the manifest alone and is therefore only configured, not implemented, in this snippet. There is deliberately NO Object Page and NO navigation: the tab switch replaces the drill-down of the classic CDS path (file 07).",
+  "sap.app": {
+    "dataSources": {
+      "annotation0": {
+        "settings": {
+          "localUri": "annotations/annotations-custom-entity.xml"
+        },
+        "type": "ODataAnnotation",
+        "uri": "annotations/annotations-custom-entity.xml"
+      },
+      "mainService": {
+        "settings": {
+          "annotations": [
+            "annotation0"
+          ],
+          "localUri": "localService/mainService/metadata.xml",
+          "odataVersion": "4.0"
+        },
+        "type": "OData",
+        "uri": "/sap/opu/odata4/sap/ZMAT_CHANGE_SERVICE/srvd/sap/ZI_MAT_CHANGE_SERVICE/0001/"
+      }
+    },
+    "id": "zmatchangeviewer",
+    "type": "application"
+  },
+  "sap.ui5": {
+    "models": {
+      "": {
+        "dataSource": "mainService",
+        "preload": true,
+        "settings": {
+          "autoExpandSelect": true,
+          "earlyRequests": true,
+          "operationMode": "Server"
+        }
+      },
+      "@i18n": {
+        "type": "sap.ui.model.resource.ResourceModel",
+        "uri": "i18n/i18n.properties"
+      },
+      "i18n": {
+        "type": "sap.ui.model.resource.ResourceModel",
+        "uri": "i18n/i18n.properties"
+      }
+    },
+    "routing": {
+      "config": {
+        "async": true,
+        "controlAggregation": "pages",
+        "controlId": "app",
+        "path": "zmatchangeviewer.view",
+        "routerClass": "sap.m.routing.Router",
+        "type": "View",
+        "viewType": "XML"
+      },
+      "routes": [
+        {
+          "name": "MatChangeHeaderList",
+          "pattern": ":?query:",
+          "target": "MatChangeHeaderList"
+        }
+      ],
+      "targets": {
+        "MatChangeHeaderList": {
+          "id": "MatChangeHeaderList",
+          "name": "sap.fe.templates.ListReport",
+          "options": {
+            "settings": {
+              "controlConfiguration": {
+                "MatChangeHeader/@com.sap.vocabularies.UI.v1.LineItem": {
+                  "tableSettings": {
+                    "enableExport": true,
+                    "selectionMode": "Single",
+                    "type": "ResponsiveTable"
+                  }
+                },
+                "MatChangeHeader/@com.sap.vocabularies.UI.v1.SelectionFields": {
+                  "filterFields": {
+                    "*": {
+                      "conditionType": {
+                        "hideOperator": false
+                      }
+                    }
+                  }
+                },
+                "MatChangePosition/@com.sap.vocabularies.UI.v1.LineItem": {
+                  "tableSettings": {
+                    "enableExport": true,
+                    "selectionMode": "None",
+                    "type": "ResponsiveTable"
+                  }
+                }
+              },
+              "enableLazyLoading": true,
+              "entitySet": "MatChangeHeader",
+              "initialLoad": "Enabled",
+              "variantManagement": "Page",
+              "views": {
+                "paths": [
+                  {
+                    "entitySet": "MatChangeHeader",
+                    "key": "headerTab",
+                    "label": "Change Events"
+                  },
+                  {
+                    "entitySet": "MatChangePosition",
+                    "key": "positionTab",
+                    "label": "Changed Fields"
+                  }
+                ]
+              }
+            }
+          },
+          "type": "Component"
+        }
+      }
+    }
+  }
+}
