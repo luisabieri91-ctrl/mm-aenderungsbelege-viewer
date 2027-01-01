@@ -1,5 +1,35 @@
 # Änderungsbelege zum Materialstamm — Fiori Viewer (Code-Paket)
 
+> **Wichtiger Hinweis:** Dieses Paket ist eine Referenzimplementierung
+> und dient ausschließlich dem Studium und der Orientierung. Der Code
+> wurde auf keinem realen SAP-System aktiviert oder getestet. Die
+> Autorin hat die Logik sorgfältig ausgearbeitet und hält das Design
+> für tragfähig. Sie kann jedoch nicht garantieren, dass der Code
+> unverändert kompiliert oder fehlerfrei läuft. Wie sich das Paket in
+> einem konkreten System verhält, hängt vom Releasestand, von den
+> vorhandenen Daten, von den Berechtigungen und von der
+> Systemkonfiguration ab. Wer den Code verwenden möchte, prüft ihn
+> daher bitte zuerst im eigenen System und passt ihn bei Bedarf an
+> die dortigen Gegebenheiten an.
+>
+> **Please note:** This package is a reference implementation that
+> serves study and orientation purposes only. The code has not been
+> activated or tested on a live SAP system. The author has worked out
+> the logic with care and believes that the design is sound. She
+> cannot, however, guarantee that the code compiles unchanged or runs
+> without errors. How the package behaves in a concrete system depends
+> on the release level, on the data that is available, on the
+> authorizations in place, and on the system configuration. Anyone who
+> wants to use the code should therefore verify it in their own system
+> first and adapt it to local conditions where necessary.
+>
+> **请注意：** 本代码包是一份参考实现，仅供学习与参考使用。全部代码
+> 尚未在真实的 SAP 系统上激活或测试。作者已经认真推敲了实现逻辑，
+> 并认为整体设计是成立的，但无法保证代码无需修改即可编译或成功
+> 运行。代码在具体系统中的实际表现取决于系统版本、现有数据、权限
+> 设置和系统配置。使用者请先在自己的系统中进行验证，并根据实际
+> 情况作出必要调整。
+
 Ein reines Anzeige-Projekt (read-only): Die Änderungsbelege des
 Materialstamms (Objektklasse `MATERIAL`) werden aus `CDHDR` / `CDPOS`
 über CDS Views als OData-Service bereitgestellt und mit einer
@@ -8,26 +38,42 @@ Fiori-Elements-App (List Report + Object Page) dargestellt.
 Alle Objekte sind generisch gehalten (neutrale Z-Namensräume,
 keine unternehmensspezifischen Daten, nur fiktive Demo-Werte).
 
+## Projektstruktur
+
+Das Paket gliedert sich in einen Backend-Teil und einen
+Frontend-Teil. Der Ordner `backend/` enthält sämtliche ABAP- und
+CDS-Artefakte. Dazu gehören die Interface und Consumption Views,
+die Custom Entities mit ihren Query-Provider-Klassen, die Service
+Definition und die ABAP-Unit-Testklasse. Der Ordner `frontend/`
+folgt dem Aufbau, den SAP Business Application Studio für eine
+generierte Fiori-App anlegt. Die beiden Manifest-Dateien liegen in
+`frontend/webapp/`, und die lokalen Annotationendateien liegen im
+Unterordner `frontend/webapp/annotations/`. Beide Manifest-Dateien
+bleiben bewusst Snippets, denn sie bilden keine vollständige App
+ab. Wer die App erzeugen möchte, generiert sie im BAS und
+übernimmt die Snippets und die Annotationen in das erzeugte
+Projekt.
+
 ## Inhalt
 
 | Datei | Inhalt |
 |---|---|
-| `01_ZI_MatChangeHeader.ddls` | Interface View auf `CDHDR`, gefiltert auf `OBJECTCLAS = 'MATERIAL'` |
-| `02_ZI_MatChangePosition.ddls` | Interface View auf `CDPOS` (Rohdaten, TABKEY als String) |
-| `03_ZI_MatChangePositionResolved.ddls` | **TABKEY-Zerlegung + Rücklesen der Quellsätze + Namensauflösung (MAKT, T001W, T001L, T006, TVKOT, TVTWT, T005T)** |
-| `04_ZC_MatChangeHeader.ddls` | Consumption View (Root) mit Assoziation zu den Positionen, `@OData.publish` |
-| `05_ZC_MatChangePosition.ddls` | Consumption View für die Positionen — auf Basis der aufgelösten View (03) |
-| `06_annotations.xml` | Lokale Fiori-Elements-Annotationen (SelectionFields, LineItem, HeaderInfo, Facets) |
-| `07_manifest-snippet.json` | Routing- und EntitySet-Konfiguration für die Fiori-App |
-| `08_ZI_MatChangeHeaderCE.ddls` | **Custom Entity der Kopfebene** (nur Änderungsereignis: wer, wann, womit — bewusst ohne Materialnummer), `implementedBy` → Klasse 10 |
-| `09_ZI_MatChangePositionCE.ddls` | **Custom Entity der Positionsebene** (zerlegte Schlüssel, aufgelöste Namen, Alt → Neu), `implementedBy` → Klasse 11 |
-| `10_ZCL_MAT_CHANGE_HEADER_QP.abap` | Query Provider der Kopfebene: liest `CDHDR`, leitet die Änderungsart aus den Positionen ab |
-| `11_ZCL_MAT_CHANGE_POSITION_QP.abap` | Query Provider der Positionsebene: `CDPOS` lesen → TABKEY zerlegen → Quellsatz rücklesen → Namen auflösen |
-| `12_ZCL_TABKEY_RESOLVER.abap` | Gemeinsame Engine der Provider: TABKEY-Zerlegung, Rücklesen und Namensauflösung als ABAP-Klasse (imperatives Gegenstück zu View 03) |
-| `13_ZI_MatChangeService.ddls` | **Service Definition** über beide Custom Entities: zwei getrennte Entity Sets (`MatChangeHeader` / `MatChangePosition`), ein Set pro Tab |
-| `14_annotations-custom-entity.xml` | Lokale Fiori-Elements-Annotationen für beide CE-Entity-Typen (Filter Bar + LineItem pro Ebene, Kopf bewusst ohne Materialnummer) |
-| `15_manifest-tabs-snippet.json` | OData-V4-Manifest-Snippet: List Report mit zwei Tabs/Views auf den beiden Entity Sets (Kopf-Tab zuerst, Positions-Tab danach) |
-| `16_ZCL_TABKEY_RESOLVER_TEST.abap` | **ABAP-Unit-Testklasse** zur TABKEY-Zerlegung (Klasse 12): sechs Fälle (MARM, MARC, MARD, MVKE, MBEW + zu kurzer Schlüssel), läuft ohne Customizing und ohne MM-Daten |
+| `backend/01_ZI_MatChangeHeader.ddls` | Interface View auf `CDHDR`, gefiltert auf `OBJECTCLAS = 'MATERIAL'` |
+| `backend/02_ZI_MatChangePosition.ddls` | Interface View auf `CDPOS` (Rohdaten, TABKEY als String) |
+| `backend/03_ZI_MatChangePositionResolved.ddls` | **TABKEY-Zerlegung + Rücklesen der Quellsätze + Namensauflösung (MAKT, T001W, T001L, T006, TVKOT, TVTWT, T005T)** |
+| `backend/04_ZC_MatChangeHeader.ddls` | Consumption View (Root) mit Assoziation zu den Positionen, `@OData.publish` |
+| `backend/05_ZC_MatChangePosition.ddls` | Consumption View für die Positionen — auf Basis der aufgelösten View (03) |
+| `frontend/webapp/annotations/06_annotations.xml` | Lokale Fiori-Elements-Annotationen (SelectionFields, LineItem, HeaderInfo, Facets) |
+| `frontend/webapp/07_manifest-snippet.json` | Routing- und EntitySet-Konfiguration für die Fiori-App |
+| `backend/08_ZI_MatChangeHeaderCE.ddls` | **Custom Entity der Kopfebene** (nur Änderungsereignis: wer, wann, womit — bewusst ohne Materialnummer), `implementedBy` → Klasse 10 |
+| `backend/09_ZI_MatChangePositionCE.ddls` | **Custom Entity der Positionsebene** (zerlegte Schlüssel, aufgelöste Namen, Alt → Neu, inkl. echtem Namen des Ändernden aus USR21 · ADRP), `implementedBy` → Klasse 11 |
+| `backend/10_ZCL_MAT_CHANGE_HEADER_QP.abap` | Query Provider der Kopfebene: liest `CDHDR`, leitet die Änderungsart aus den Positionen ab |
+| `backend/11_ZCL_MAT_CHANGE_POSITION_QP.abap` | Query Provider der Positionsebene: `CDPOS` lesen → TABKEY zerlegen → Quellsatz rücklesen → Namen auflösen → USERNAME vom Kopf lesen und per USR21 · ADRP zum echten Namen auflösen |
+| `backend/12_ZCL_TABKEY_RESOLVER.abap` | Gemeinsame Engine der Provider: TABKEY-Zerlegung, Rücklesen und Namensauflösung als ABAP-Klasse (imperatives Gegenstück zu View 03), dazu `resolve_user_name` (USR21 · ADRP) |
+| `backend/13_ZI_MatChangeService.ddls` | **Service Definition** über beide Custom Entities: zwei getrennte Entity Sets (`MatChangeHeader` / `MatChangePosition`), ein Set pro Tab |
+| `frontend/webapp/annotations/14_annotations-custom-entity.xml` | Lokale Fiori-Elements-Annotationen für beide CE-Entity-Typen (Filter Bar + LineItem pro Ebene, Kopf bewusst ohne Materialnummer) |
+| `frontend/webapp/15_manifest-tabs-snippet.json` | OData-V4-Manifest-Snippet: List Report mit zwei Tabs/Views auf den beiden Entity Sets (Kopf-Tab zuerst, Positions-Tab danach) |
+| `backend/16_ZCL_TABKEY_RESOLVER_TEST.abap` | **ABAP-Unit-Testklasse** zur TABKEY-Zerlegung (Klasse 12): sechs Fälle (MARM, MARC, MARD, MVKE, MBEW + zu kurzer Schlüssel), läuft ohne Customizing und ohne MM-Daten |
 
 ## Architektur — der echte Ablauf
 
@@ -130,6 +176,7 @@ Tabellen bleiben sie leer.
 | MVKE.VKORG | TVKOT.VTEXT (Session-Sprache) | `SalesOrgName` |
 | MVKE.VTWEG | TVTWT.VTEXT (Session-Sprache) | `DistributionChannelName` |
 | MLAN.ALAND | T005T.LANDX (Session-Sprache) | `CountryName` |
+| USERNAME (CDHDR, Kopfebene — kein TABKEY-Segment) | USR21 · ADRP.NAME_LAST / NAME_FIRST | `UserRealName` (Position-CE 09; aufgelöst im Provider, Dateien 11/12) |
 
 ## Custom Entities pro Ebene (Dateien 08–12)
 
