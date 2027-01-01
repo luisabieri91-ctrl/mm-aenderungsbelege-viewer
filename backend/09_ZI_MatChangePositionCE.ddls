@@ -122,6 +122,7 @@ define custom entity ZI_MatChangePositionCE
       LanguageKey             : abap.char( 2 );
 
       @UI: {
+        selectionField: [ { position: 85 } ],
         lineItem: [ { position: 70 } ]
       }
       @EndUserText.label: 'Unit of Measure (MARM)'
@@ -135,6 +136,7 @@ define custom entity ZI_MatChangePositionCE
       Plant                   : werks_d;
 
       @UI: {
+        selectionField: [ { position: 55 } ],
         lineItem: [ { position: 90 } ]
       }
       @EndUserText.label: 'Storage Location (MARD)'
@@ -171,7 +173,7 @@ define custom entity ZI_MatChangePositionCE
       @EndUserText.label: 'Storage Location Name (T001L)'
       StorageLocationName     : abap.char( 20 );
 
-      @EndUserText.label: 'Unit Text (T006)'
+      @EndUserText.label: 'Unit Text (T006A)'
       UnitOfMeasureText       : abap.char( 30 );
 
       @EndUserText.label: 'Valuation Area Name (T001W)'

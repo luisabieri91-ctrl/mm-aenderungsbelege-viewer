@@ -13,7 +13,7 @@
 "                  follow the same pattern).
 "    3. RESOLVE    the descriptive name for every decomposed
 "                  segment via its text table (MAKT, T001W,
-"                  T001L, T006, TVKOT, TVTWT, T005T).
+"                  T001L, T006A, TVKOT, TVTWT, T005T).
 "
 "  SIBLING LOOKUP (not a step of the position flow): the
 "  USERNAME of the change event sits on the header (CDHDR),
@@ -90,10 +90,13 @@ CLASS zcl_tabkey_resolver DEFINITION
         storage_bin           TYPE lgpbe,
         " Reference unit / currency for the value formatting:
         " the MARA base units frame the MARA quantity fields,
-        " the valuation area's currency (T001K) frames the
+        " the MARA base unit of measure (MEINS) frames the
+        " MARC quantity fields (MINBE, EISBE, ...), the
+        " valuation area's currency (T001K) frames the
         " MBEW currency fields.
         weight_unit           TYPE gewei,
         volume_unit           TYPE voleh,
+        base_unit             TYPE meins,
         valuation_currency    TYPE waers,
       END OF ty_record_context,
 
@@ -103,7 +106,7 @@ CLASS zcl_tabkey_resolver DEFINITION
         material_name             TYPE maktx,
         plant_name                TYPE name1,
         storage_location_name     TYPE lgobe,
-        unit_of_measure_text      TYPE mseht,
+        unit_of_measure_text      TYPE msehl,
         valuation_area_name       TYPE name1,
         sales_org_name            TYPE c LENGTH 20,
         distribution_channel_name TYPE c LENGTH 20,
@@ -290,6 +293,14 @@ CLASS zcl_tabkey_resolver IMPLEMENTATION.
             AND werks = @is_key-plant
           INTO ( @rs_context-plant_mrp_type,
                  @rs_context-plant_safety_stock ).
+        " The plant quantity fields (MINBE, EISBE, ...) carry
+        " no unit of their own - their reference field is the
+        " material's base unit of measure (MARA-MEINS), and
+        " the value formatting needs it.
+        SELECT SINGLE meins
+          FROM mara
+          WHERE matnr = @is_key-material
+          INTO @rs_context-base_unit.
 
       WHEN 'MARD'.
         " Same pattern, storage location record.
@@ -361,9 +372,13 @@ CLASS zcl_tabkey_resolver IMPLEMENTATION.
     ENDIF.
 
     IF is_key-unit_of_measure IS NOT INITIAL.
-      SELECT SINGLE mseht
-        FROM t006
+      " The unit text stands in the language-dependent text
+      " table T006A (MSEHL), read in the logon language - the
+      " same source the viewer names for this resolution.
+      SELECT SINGLE msehl
+        FROM t006a
         WHERE msehi = @is_key-unit_of_measure
+          AND spras = @sy-langu
         INTO @rs_names-unit_of_measure_text.
     ENDIF.
 
@@ -552,6 +567,8 @@ CLASS zcl_tabkey_resolver IMPLEMENTATION.
         "   - a MARM row's own key unit (MEINH),
         "   - the MARA base units from the re-read (GEWEI for
         "     BRGEW / NTGEW, VOLEH for VOLUM),
+        "   - the MARA base unit of measure from the re-read
+        "     (MEINS) for the MARC quantity fields,
         "   - the valuation area's currency from the re-read
         "     (T001K-WAERS) for the MBEW amount fields.
         DATA lv_unit TYPE string.
@@ -563,6 +580,8 @@ CLASS zcl_tabkey_resolver IMPLEMENTATION.
               lv_unit = is_context-weight_unit.
             WHEN 'VOLEH'.
               lv_unit = is_context-volume_unit.
+            WHEN 'MEINS'.
+              lv_unit = is_context-base_unit.
           ENDCASE.
         ELSEIF lv_datatype = 'CURR'
                AND iv_tabname = 'MBEW'.

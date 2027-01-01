@@ -16,7 +16,7 @@
 "                   MARA / MBEW contribute the reference unit /
 "                   currency for the formatting step).
 "    (c) RESOLVE    the descriptive name of every segment
-"                   (MAKT, T001W, T001L, T006, TVKOT, TVTWT,
+"                   (MAKT, T001W, T001L, T006A, TVKOT, TVTWT,
 "                   T005T).
 "    (d) WHO / WHEN the header's USERNAME, change date and
 "                   time (CDHDR, step 2b), the user resolved
