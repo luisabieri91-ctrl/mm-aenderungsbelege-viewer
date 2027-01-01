@@ -1,0 +1,109 @@
+@EndUserText.label: 'Material Change Header - Custom Entity (Header Level)'
+@AccessControl.authorizationCheck: #NOT_REQUIRED
+@ObjectModel.query.implementedBy: 'ABAP:ZCL_MAT_CHANGE_HEADER_QP'
+
+/*
+  ---------------------------------------------------------------------------
+  ZI_MatChangeHeaderCE - Custom Entity, HEADER level
+  Query implementation: ZCL_MAT_CHANGE_HEADER_QP (file 10)
+
+  WHY A CUSTOM ENTITY?
+    The data of this viewer does not exist as a table. A change
+    document only becomes a readable record at runtime: CDHDR/CDPOS
+    are read, TABKEY is decomposed, source records are re-read and
+    texts are resolved. A Custom Entity with a Query Provider class
+    is the RAP way to expose such computed data as an OData entity -
+    the provider receives filter, sorting and paging from the
+    framework and returns the finished rows.
+
+  ONE CUSTOM ENTITY PER LEVEL (the tab model of the Fiori app)
+    The Fiori Elements app shows a Filter Bar plus one tab per
+    level. Each tab is its own entity set, backed by its own
+    Custom Entity with its own Query Provider:
+
+      Header level    -> ZI_MatChangeHeaderCE    (this file, 08)
+      Position level  -> ZI_MatChangePositionCE  (file 09)
+
+    The two entities are NOT joined into one flat list. The app
+    switches tabs = entity sets and passes the selected change
+    number as a filter to the position entity.
+
+  LEVEL DISCIPLINE - what this entity deliberately does NOT have
+    A header row describes one change EVENT (one save operation):
+    who changed, when, in which transaction. It therefore carries
+    NO position fields - no table name, no field name, no old/new
+    values, and NO material number. The material number is a
+    property of the changed records, not of the event; it lives
+    at the position level (file 09), where it is decomposed out
+    of OBJECTID / TABKEY together with plant, storage location
+    and the resolved names. Keeping the header free of it is what
+    makes the header tab answer exactly one question:
+    "Which change events exist - who, when, how?"
+
+  FIELDS
+    Keys are OBJECTCLAS + CHANGENR: the change number is unique
+    per client (one number range), so a header is fully addressed
+    without the object ID. ChangeType is NOT a CDHDR column - the
+    Query Provider derives it from the position set (a position
+    with FNAME = 'KEY' and CHNGIND = 'I' marks a creation,
+    everything else is a change), the same way the header tab of
+    the real app labelled its rows "created / changed".
+
+  AUTHORIZATION
+    Custom Entities have no DCL, hence #NOT_REQUIRED here. In a
+    real project the Query Provider (or the service binding) is
+    where authority checks belong - see the README section on
+    authorizations. No concrete roles are part of this package.
+  ---------------------------------------------------------------------------
+*/
+define custom entity ZI_MatChangeHeaderCE
+{
+      @UI: {
+        selectionField: [ { position: 10 } ],
+        lineItem:       [ { position: 10 } ]
+      }
+      @EndUserText.label: 'Object Class'
+  key ObjectClass     : abap.char( 15 );
+
+      @UI: {
+        selectionField: [ { position: 20 } ],
+        lineItem:       [ { position: 20, importance: #HIGH } ]
+      }
+      @EndUserText.label: 'Change Number'
+  key ChangeNumber    : abap.char( 10 );
+
+      @UI: {
+        selectionField: [ { position: 30 } ],
+        lineItem:       [ { position: 30 } ]
+      }
+      @EndUserText.label: 'Changed By'
+      UserName        : abap.char( 12 );
+
+      @UI: {
+        selectionField: [ { position: 40 } ],
+        lineItem:       [ { position: 40 } ]
+      }
+      @EndUserText.label: 'Change Date'
+      ChangeDate      : abap.dats;
+
+      @UI: {
+        lineItem: [ { position: 50 } ]
+      }
+      @EndUserText.label: 'Change Time'
+      ChangeTime      : abap.tims;
+
+      @UI: {
+        selectionField: [ { position: 50 } ],
+        lineItem:       [ { position: 60 } ]
+      }
+      @EndUserText.label: 'Transaction'
+      TransactionCode : abap.char( 20 );
+
+      /* Derived by the Query Provider from the position set,
+         not stored in CDHDR (see header comment). */
+      @UI: {
+        lineItem: [ { position: 70 } ]
+      }
+      @EndUserText.label: 'Change Type (I = created, U = changed)'
+      ChangeType      : abap.char( 1 );
+}
