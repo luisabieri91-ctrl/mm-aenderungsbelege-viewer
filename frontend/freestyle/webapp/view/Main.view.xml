@@ -1,0 +1,145 @@
+<mvc:View
+    controllerName="zmatchangeviewer.freestyle.controller.Main"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:core="sap.ui.core"
+    xmlns:f="sap.ui.layout.form"
+    displayBlock="true">
+    <App id="app">
+        <Page id="mainPage" title="{i18n>appTitle}">
+            <content>
+
+                <!-- Filter bar: eight selection fields plus the Start button -->
+                <Panel id="filterPanel" headerText="{i18n>filterTitle}" class="sapUiSmallMarginBottom">
+                    <content>
+                        <f:SimpleForm
+                            id="filterForm"
+                            editable="true"
+                            layout="ResponsiveGridLayout"
+                            labelSpanXL="3"
+                            labelSpanL="3"
+                            labelSpanM="4"
+                            labelSpanS="12"
+                            adjustLabelSpan="false"
+                            emptySpanXL="4"
+                            emptySpanL="4"
+                            emptySpanM="4"
+                            emptySpanS="0"
+                            columnsXL="1"
+                            columnsL="1"
+                            columnsM="1"
+                            singleContainerFullSize="false">
+                            <f:content>
+                                <Label text="{i18n>userLabel}" labelFor="userSelect" />
+                                <Select id="userSelect" width="100%">
+                                    <core:Item key="" text="{i18n>userAll}" />
+                                </Select>
+
+                                <Label text="{i18n>changeIndLabel}" labelFor="changeIndSelect" />
+                                <Select id="changeIndSelect" width="100%">
+                                    <core:Item key="" text="{i18n>changeIndAll}" />
+                                    <core:Item key="I" text="{i18n>changeIndNew}" />
+                                    <core:Item key="U" text="{i18n>changeIndChanged}" />
+                                    <core:Item key="D" text="{i18n>changeIndDeleted}" />
+                                </Select>
+
+                                <Label text="{i18n>materialLabel}" labelFor="materialInput" />
+                                <Input id="materialInput" width="100%" submit=".onSearch" />
+
+                                <Label text="{i18n>plantLabel}" labelFor="plantInput" />
+                                <Input id="plantInput" width="100%" value="{view>/plant}" submit=".onSearch" />
+
+                                <Label text="{i18n>salesOrgLabel}" labelFor="salesOrgInput" />
+                                <Input id="salesOrgInput" width="100%" value="{view>/salesOrg}" submit=".onSearch" />
+
+                                <Label text="{i18n>dateFromLabel}" labelFor="dateFromPicker" />
+                                <DatePicker
+                                    id="dateFromPicker"
+                                    width="100%"
+                                    valueFormat="yyyy-MM-dd"
+                                    displayFormat="dd.MM.yyyy" />
+
+                                <Label text="{i18n>dateToLabel}" labelFor="dateToPicker" />
+                                <DatePicker
+                                    id="dateToPicker"
+                                    width="100%"
+                                    valueFormat="yyyy-MM-dd"
+                                    displayFormat="dd.MM.yyyy" />
+
+                                <Label text="{i18n>searchLabel}" labelFor="searchInput" />
+                                <Input id="searchInput" width="100%" submit=".onSearch" />
+
+                                <Label text="" />
+                                <Button
+                                    id="startButton"
+                                    text="{i18n>startButton}"
+                                    type="Emphasized"
+                                    press=".onSearch" />
+                            </f:content>
+                        </f:SimpleForm>
+                    </content>
+                </Panel>
+
+                <!-- Level-aware filter semantics, explained for the user -->
+                <MessageStrip
+                    id="levelHintStrip"
+                    text="{i18n>levelHint}"
+                    type="Information"
+                    showIcon="true"
+                    class="sapUiSmallMarginBottom" />
+
+                <!-- One tab per table; the controller adds the live row count to each text -->
+                <IconTabBar
+                    id="tableTabs"
+                    select=".onTabSelect"
+                    selectedKey="MARA"
+                    expandable="false"
+                    class="sapUiSmallMarginBottom">
+                    <items>
+                        <IconTabFilter id="tabMARA" key="MARA" text="MARA" />
+                        <IconTabFilter id="tabMAKT" key="MAKT" text="MAKT" />
+                        <IconTabFilter id="tabMARM" key="MARM" text="MARM" />
+                        <IconTabFilter id="tabMARC" key="MARC" text="MARC" />
+                        <IconTabFilter id="tabMARD" key="MARD" text="MARD" />
+                        <IconTabFilter id="tabMBEW" key="MBEW" text="MBEW" />
+                        <IconTabFilter id="tabMVKE" key="MVKE" text="MVKE" />
+                        <IconTabFilter id="tabMLAN" key="MLAN" text="MLAN" />
+                    </items>
+                </IconTabBar>
+
+                <!-- Result table; columns and cells are built by the controller per active tab -->
+                <Table
+                    id="positionTable"
+                    mode="None"
+                    itemPress=".onRowPress"
+                    growing="true"
+                    growingThreshold="100">
+                    <infoToolbar>
+                        <OverflowToolbar id="tableInfoToolbar">
+                            <Text id="tableHeaderText" text="" />
+                        </OverflowToolbar>
+                    </infoToolbar>
+                </Table>
+
+                <!-- Row detail: raw TABKEY, key segment chips and context values -->
+                <Panel
+                    id="detailPanel"
+                    visible="false"
+                    headerText="{i18n>detailTitle}"
+                    class="sapUiSmallMarginTop">
+                    <content>
+                        <VBox id="detailBox">
+                            <HBox id="tabkeyBox" alignItems="Center" class="sapUiSmallMarginBottom">
+                                <Label text="{i18n>tabkeyLabel}" class="sapUiSmallMarginEnd" />
+                                <Text id="detailTabkey" text="" wrapping="false" />
+                            </HBox>
+                            <HBox id="segmentBox" wrap="Wrap" class="sapUiSmallMarginBottom" />
+                            <VBox id="contextBox" />
+                        </VBox>
+                    </content>
+                </Panel>
+
+            </content>
+        </Page>
+    </App>
+</mvc:View>
