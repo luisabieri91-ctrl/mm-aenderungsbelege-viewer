@@ -47,6 +47,45 @@ Standard-Alternative bei, ebenso der klassische CDS-Pfad.
 Alle Objekte sind generisch gehalten (neutrale Z-Namensräume,
 keine unternehmensspezifischen Daten, nur fiktive Demo-Werte).
 
+## Demo
+
+Die Freestyle-App in diesem Paket zeigt das Änderungsprotokoll
+zum Materialstamm als eine einzige Liste mit einer Filterleiste
+und einem Tab pro Tabelle. Das Bild in diesem Abschnitt zeigt
+diese Oberfläche genau so, wie sie der Code definiert. Es wurde
+aus dem Code als Vorschau gerendert und ist kein Bildschirmfoto
+von einem laufenden System, weil der Code noch nicht aktiviert
+wurde. Die Zeilen in der Tabelle sind dieselben fiktiven
+Demo-Werte, mit denen auch das Demo auf der Werkbank-Seite
+arbeitet.
+
+The freestyle app in this package shows the change protocol for
+the material master as a single list with a filter bar and one
+tab per table. The picture in this section shows this surface
+exactly as the code defines it. It was rendered from the code as
+a preview and is not a screenshot of a running system, because
+the code has not been activated yet. The rows in the table hold
+the same fictional demo values that the demo on the workbench
+page uses.
+
+![Änderungsprotokoll zur Ebene MARC – Vorschau der Freestyle-App aus dem Code](docs/demo-protokoll-material.png)
+
+*Vorschau der App-Oberfläche aus dem Code in diesem Paket. Sie
+zeigt die Filterleiste, den Hinweis zu den ebenenabhängigen
+Filtern, die Tabs pro Tabelle und das Protokoll der MARC-Ebene
+mit fiktiven Demo-Werten.*
+
+*Preview of the app surface from the code in this package. It
+shows the filter bar, the note on the level-dependent filters,
+one tab per table, and the protocol of the MARC level with
+fictional demo values.*
+
+**Die Interaktion lässt sich auf der Werkbank-Seite live
+ausprobieren:** [Änderungsbeleg-Werkbank](https://luisabieri91-ctrl.github.io/aenderungsbeleg-werkbank/)
+
+**You can try the interaction live on the workbench page:**
+[Change Document Workbench](https://luisabieri91-ctrl.github.io/aenderungsbeleg-werkbank/)
+
 ## Projektstruktur
 
 Das Paket gliedert sich in einen Backend-Teil und einen
