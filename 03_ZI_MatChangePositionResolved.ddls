@@ -1,0 +1,279 @@
+@AbapCatalog.sqlViewName: 'ZIMATCHGPOSR'
+@AbapCatalog.compiler.compareFilter: true
+@AbapCatalog.preserveKey: true
+@AccessControl.authorizationCheck: #CHECK
+@EndUserText.label: 'Material Change Positions - TABKEY Resolved (Interface)'
+@VDM.viewType: #COMPOSITE
+
+/*
+  ---------------------------------------------------------------------------
+  ZI_MatChangePositionResolved
+  The decomposition + re-read layer on top of ZI_MatChangePosition.
+
+  WHY THIS LAYER EXISTS
+    CDPOS delivers the key of the changed record as TABKEY - one
+    concatenated string. That string alone answers nothing: the user
+    cannot read it, and no source table can be joined with it. The
+    real flow of a change document viewer is therefore:
+
+      1. DECOMPOSE  TABKEY into its key segments, using the key
+                    layout of the table named in TABNAME.
+      2. RE-READ    the source record with the decomposed key
+                    (e.g. the MARM unit record for a MARM change),
+                    so the bare VALUE_OLD / VALUE_NEW get their
+                    record context.
+      3. RESOLVE    the descriptive name for every decomposed key
+                    via text/master table associations: MAKT for
+                    the material description, T001W for the plant
+                    name, T001L for the storage location name,
+                    T006 for the unit text, TVKOT / TVTWT for the
+                    sales org / channel names, T005T for the
+                    country name. Decomposition alone yields codes;
+                    this step turns a code into a readable name.
+
+  TABKEY LAYOUT (S/4HANA field lengths, 1-based substring positions)
+    chars   1 -  3 : MANDT  (3)   - client, part of every TABKEY
+    chars   4 - 43 : MATNR  (40)  - material number
+    from char 44 the layout depends on TABNAME:
+      MAKT : SPRAS (2)
+      MARM : MEINH (3)
+      MARC : WERKS (4)
+      MARD : WERKS (4) + LGORT (4)          -> LGORT starts at 48
+      MBEW : BWKEY (4) + BWTAR (10)         -> BWTAR starts at 48
+      MVKE : VKORG (4) + VTWEG (2)          -> VTWEG starts at 48
+      MLAN : ALAND (3)
+      MARA : (no further segment)
+
+    The offsets below hardcode these S/4HANA lengths. In an ECC
+    system MATNR has length 18 and every offset after char 4 shifts -
+    see the README for the generic, DDIC-driven alternative
+    (key structure read at runtime from DD03L / DDIF_FIELDINFO_GET).
+
+  WORKED EXAMPLE - MARM (the path that is fully implemented here)
+    A CDPOS row with TABNAME = 'MARM', FNAME = 'UMREZ',
+    VALUE_OLD = '1', VALUE_NEW = '12' and a TABKEY like
+    '100' + <MATNR, 40 chars> + 'KAR' decomposes to
+    UnitOfMeasure = 'KAR'. The association _UnitRecord then re-reads
+    MARM on MATNR + MEINH and returns the unit record (UMREZ / UMREN
+    and the base unit context), so the Fiori user does not just see
+    "UMREZ 1 -> 12" but the conversion record the change belongs to.
+
+  HONEST LIMIT OF THE RE-READ
+    The source tables hold TODAY's record, not the record as it was
+    at change time. The historical truth stays in VALUE_OLD /
+    VALUE_NEW; the re-read adds context (sibling fields, texts).
+    If the record was deleted after the change (or the change itself
+    is a deletion, CHNGIND = 'D'), the association simply finds
+    nothing - which is correct behaviour, not an error.
+  ---------------------------------------------------------------------------
+*/
+define view ZI_MatChangePositionResolved
+  as select from ZI_MatChangePosition
+
+  /* --- Text resolution: material description (MAKT), session language --- */
+  association [0..1] to makt as _MaterialText
+    on  $projection.MaterialNumber = _MaterialText.matnr
+    and _MaterialText.spras        = $session.system_language
+
+  /* --- Re-read: MARM unit record, addressed by the decomposed key
+         (only matches for TABNAME = 'MARM', because UnitOfMeasure is
+          initial for every other table - see CASE below) --- */
+  association [0..1] to marm as _UnitRecord
+    on  $projection.MaterialNumber = _UnitRecord.matnr
+    and $projection.UnitOfMeasure  = _UnitRecord.meinh
+
+  /* --- Re-read: MARC plant record (illustrative, same pattern) --- */
+  association [0..1] to marc as _PlantRecord
+    on  $projection.MaterialNumber = _PlantRecord.matnr
+    and $projection.Plant          = _PlantRecord.werks
+
+  /* --- Re-read: MARD storage location record (illustrative) --- */
+  association [0..1] to mard as _StorageLocationRecord
+    on  $projection.MaterialNumber  = _StorageLocationRecord.matnr
+    and $projection.Plant           = _StorageLocationRecord.werks
+    and $projection.StorageLocation = _StorageLocationRecord.lgort
+
+  /* --- Name resolution for the decomposed key segments.
+         Decomposition alone yields codes (WERKS = '1000'); each
+         association below reads the ONE descriptive field that
+         makes the code readable. MAKT above is the worked example;
+         these follow the identical pattern (illustrative). Each
+         one only matches for the rows whose TABKEY carries the
+         segment - for all other tables the segment is initial and
+         the name stays empty, same as the re-reads above. --- */
+
+  /* --- Plant name: T001W.NAME1, keyed by the decomposed WERKS
+         (MARC rows; the segment is also filled for MARD rows) --- */
+  association [0..1] to t001w as _PlantText
+    on  $projection.Plant = _PlantText.werks
+
+  /* --- Storage location name: T001L.LGOBE (MARD rows) --- */
+  association [0..1] to t001l as _StorageLocationText
+    on  $projection.Plant           = _StorageLocationText.werks
+    and $projection.StorageLocation = _StorageLocationText.lgort
+
+  /* --- Unit of measure text: T006.MSEHT (MARM rows) --- */
+  association [0..1] to t006 as _UnitText
+    on  $projection.UnitOfMeasure = _UnitText.msehi
+
+  /* --- Valuation area name: T001W.NAME1, keyed by the decomposed
+         BWKEY (MBEW rows; BWKEY is read against the plant table) --- */
+  association [0..1] to t001w as _ValuationAreaText
+    on  $projection.ValuationArea = _ValuationAreaText.werks
+
+  /* --- Sales organization name: TVKOT.VTEXT, session language
+         (MVKE rows) --- */
+  association [0..1] to tvkot as _SalesOrgText
+    on  $projection.SalesOrg  = _SalesOrgText.vkorg
+    and _SalesOrgText.spras   = $session.system_language
+
+  /* --- Distribution channel name: TVTWT.VTEXT, session language
+         (MVKE rows) --- */
+  association [0..1] to tvtwt as _DistributionChannelText
+    on  $projection.DistributionChannel = _DistributionChannelText.vtweg
+    and _DistributionChannelText.spras  = $session.system_language
+
+  /* --- Departure country name: T005T.LANDX, session language
+         (MLAN rows) --- */
+  association [0..1] to t005t as _CountryText
+    on  $projection.DepartureCountry = _CountryText.land1
+    and _CountryText.spras           = $session.system_language
+
+{
+  key ObjectClass,
+
+      // Raw OBJECTID from CDPOS (= MATNR for this object class).
+      // Kept as its own field: it is the join partner for the
+      // header view (ZI_MatChangeHeader), whose key is OBJECTID.
+  key MaterialNumber                          as ObjectId,
+
+      // MATNR segment extracted from TABKEY (chars 4-43).
+      // For object class MATERIAL this is identical to ObjectId;
+      // it is extracted anyway so that this view works purely off
+      // the position record and its decomposed key.
+      cast( substring( TableKey, 4, 40 ) as matnr ) as MaterialNumber,
+
+  key ChangeNumber,
+  key TableName,
+  key TableKey,
+  key FieldName,
+      ChangeIndicator,
+      ValueOld,
+      ValueNew,
+
+      /* ---------------------------------------------------------------
+         Decomposed TABKEY segments (step 1 of the flow).
+         Each segment is filled only for the tables whose key
+         contains it, and stays initial otherwise - which is also
+         what scopes the re-read associations above.
+         --------------------------------------------------------------- */
+
+      // MAKT: SPRAS, chars 44-45
+      case when TableName = 'MAKT'
+           then cast( substring( TableKey, 44, 2 ) as abap.char( 2 ) )
+           else cast( '' as abap.char( 2 ) )
+      end                                       as LanguageKey,
+
+      // MARM: MEINH, chars 44-46
+      @Semantics.unitOfMeasure: true
+      case when TableName = 'MARM'
+           then cast( substring( TableKey, 44, 3 ) as abap.char( 3 ) )
+           else cast( '' as abap.char( 3 ) )
+      end                                       as UnitOfMeasure,
+
+      // MARC / MARD: WERKS, chars 44-47
+      case TableName
+        when 'MARC' then cast( substring( TableKey, 44, 4 ) as werks_d )
+        when 'MARD' then cast( substring( TableKey, 44, 4 ) as werks_d )
+        else             cast( '' as werks_d )
+      end                                       as Plant,
+
+      // MARD: LGORT, chars 48-51
+      case when TableName = 'MARD'
+           then cast( substring( TableKey, 48, 4 ) as lgort_d )
+           else cast( '' as lgort_d )
+      end                                       as StorageLocation,
+
+      // MBEW: BWKEY, chars 44-47
+      case when TableName = 'MBEW'
+           then cast( substring( TableKey, 44, 4 ) as bwkey )
+           else cast( '' as bwkey )
+      end                                       as ValuationArea,
+
+      // MBEW: BWTAR, chars 48-57 (often initial in the TABKEY)
+      case when TableName = 'MBEW'
+           then cast( substring( TableKey, 48, 10 ) as bwtar )
+           else cast( '' as bwtar )
+      end                                       as ValuationType,
+
+      // MVKE: VKORG, chars 44-47
+      case when TableName = 'MVKE'
+           then cast( substring( TableKey, 44, 4 ) as vkorg )
+           else cast( '' as vkorg )
+      end                                       as SalesOrg,
+
+      // MVKE: VTWEG, chars 48-49
+      case when TableName = 'MVKE'
+           then cast( substring( TableKey, 48, 2 ) as vtweg )
+           else cast( '' as vtweg )
+      end                                       as DistributionChannel,
+
+      // MLAN: ALAND, chars 44-46
+      case when TableName = 'MLAN'
+           then cast( substring( TableKey, 44, 3 ) as abap.char( 3 ) )
+           else cast( '' as abap.char( 3 ) )
+      end                                       as DepartureCountry,
+
+      /* ---------------------------------------------------------------
+         Resolved context (steps 2 and 3 of the flow), pulled from
+         the re-read source records via the associations above.
+         --------------------------------------------------------------- */
+
+      // MAKT: material description in the session language
+      _MaterialText.maktx                       as MaterialName,
+
+      // MARM: the unit record the change belongs to.
+      // For a UMREZ/UMREN change these two fields are the frame
+      // that makes VALUE_OLD / VALUE_NEW readable.
+      _UnitRecord.umrez                         as UnitConvNumerator,
+      _UnitRecord.umren                         as UnitConvDenominator,
+
+      // T006: text of the decomposed unit of measure (MARM rows)
+      _UnitText.mseht                           as UnitOfMeasureText,
+
+      // MARC: plant context (illustrative example fields)
+      _PlantRecord.dismm                        as PlantMrpType,
+      _PlantRecord.eisbe                        as PlantSafetyStock,
+
+      // T001W: name of the decomposed plant (MARC rows)
+      _PlantText.name1                          as PlantName,
+
+      // MARD: storage location context (illustrative example field)
+      _StorageLocationRecord.lgpbe              as StorageBin,
+
+      // T001L: name of the decomposed storage location (MARD rows)
+      _StorageLocationText.lgobe                as StorageLocationName,
+
+      // T001W: name of the decomposed valuation area (MBEW rows)
+      _ValuationAreaText.name1                  as ValuationAreaName,
+
+      // TVKOT / TVTWT: names of sales org and channel (MVKE rows)
+      _SalesOrgText.vtext                       as SalesOrgName,
+      _DistributionChannelText.vtext            as DistributionChannelName,
+
+      // T005T: name of the decomposed departure country (MLAN rows)
+      _CountryText.landx                        as CountryName,
+
+      /* Associations, exposed for downstream views */
+      _MaterialText,
+      _UnitRecord,
+      _PlantRecord,
+      _StorageLocationRecord,
+      _PlantText,
+      _StorageLocationText,
+      _UnitText,
+      _ValuationAreaText,
+      _SalesOrgText,
+      _DistributionChannelText,
+      _CountryText
+}

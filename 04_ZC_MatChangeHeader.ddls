@@ -1,0 +1,95 @@
+@AbapCatalog.sqlViewName: 'ZCMATCHGHDR'
+@AbapCatalog.compiler.compareFilter: true
+@AbapCatalog.preserveKey: true
+@AccessControl.authorizationCheck: #CHECK
+@EndUserText.label: 'Material Change Documents - Header'
+@VDM.viewType: #CONSUMPTION
+
+/*
+  OData exposure:
+    Option A (classic, used here): @OData.publish: true generates an OData
+    V2 service from this view (SADL / SEGW-free, service name
+    ZC_MATCHANGEHEADER_CDS). The positions are exposed via the
+    association below as a navigation property.
+
+    Option B (RAP): drop @OData.publish, keep this view as the root of a
+    projection on a RAP business object, add a behavior definition and a
+    service definition/binding instead. The data model does not change.
+
+  The positions behind _Position are NOT raw CDPOS rows:
+  ZC_MatChangePosition builds on ZI_MatChangePositionResolved (file 03),
+  which decomposes TABKEY and re-reads the source records, so every
+  position already carries its plant / storage location / unit and
+  the material description.
+*/
+@OData.publish: true
+
+@UI: {
+  headerInfo: {
+    typeName:       'Material Change',
+    typeNamePlural: 'Material Changes',
+    title:          { value: 'MaterialNumber' },
+    description:    { value: 'ChangeNumber' }
+  }
+}
+
+@Search.searchable: true
+
+define view ZC_MatChangeHeader
+  as select from ZI_MatChangeHeader
+
+  association [0..*] to ZC_MatChangePosition as _Position
+    on  $projection.ObjectClass    = _Position.ObjectClass
+    and $projection.MaterialNumber = _Position.ObjectId
+    and $projection.ChangeNumber   = _Position.ChangeNumber
+
+{
+  key ObjectClass,
+
+      @UI: {
+        selectionField: [ { position: 10 } ],
+        lineItem:       [ { position: 10, importance: #HIGH } ]
+      }
+      @Search: { defaultSearchElement: true, fuzzinessThreshold: 0.8 }
+      @EndUserText.label: 'Material'
+  key MaterialNumber,
+
+      @UI: {
+        lineItem: [ { position: 20 } ]
+      }
+      @EndUserText.label: 'Change Number'
+  key ChangeNumber,
+
+      @UI: {
+        selectionField: [ { position: 20 } ],
+        lineItem:       [ { position: 30 } ]
+      }
+      @EndUserText.label: 'Changed By'
+      UserName,
+
+      @UI: {
+        selectionField: [ { position: 30 } ],
+        lineItem:       [ { position: 40 } ]
+      }
+      @EndUserText.label: 'Change Date'
+      ChangeDate,
+
+      @UI: {
+        lineItem: [ { position: 50 } ]
+      }
+      @EndUserText.label: 'Change Time'
+      ChangeTime,
+
+      @UI: {
+        selectionField: [ { position: 40 } ],
+        lineItem:       [ { position: 60 } ]
+      }
+      @EndUserText.label: 'Transaction'
+      TransactionCode,
+
+      /* Associations */
+      @UI: {
+        lineItem: [ { position: 70, type: #AS_NAVIGATION, targetElement: '_Position' } ]
+      }
+      _Position
+}
