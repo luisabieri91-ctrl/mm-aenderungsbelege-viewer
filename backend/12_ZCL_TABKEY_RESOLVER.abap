@@ -23,6 +23,23 @@
 "  The position Query Provider (file 11) calls it once per
 "  distinct user and buffers the result.
 "
+"  TWO FURTHER HELPERS the provider and the viewer rely on:
+"    - level_filter_applies( ) / passes_level_filters( ) carry
+"      the LEVEL-AWARE filter decision of the viewer: a segment
+"      filter (plant, sales org, ...) only eliminates rows
+"      whose table level actually carries that segment. The
+"      decision is pure configuration (which table carries
+"      which segment), so it lives here, next to the CASE that
+"      decomposes the same segments - and it is unit-tested
+"      (file 16).
+"    - format_change_value( ) turns a raw CDPOS value into the
+"      display form of the viewer ("1,250 KG" instead of the
+"      internal string). It formats quantity, currency and
+"      decimal fields of the material tables whose reference
+"      unit / currency is reachable from the row itself (the
+"      row's own segments or the re-read context); every other
+"      value passes through raw, exactly as CDPOS stores it.
+"
 "  ONE ENGINE, PER-OBJECT CONFIGURATION: the CASE on TABNAME in
 "  decompose( ) is the configuration. Supporting another object
 "  class or another table means adding CASE branches and text
@@ -71,6 +88,13 @@ CLASS zcl_tabkey_resolver DEFINITION
         plant_mrp_type        TYPE dismm,
         plant_safety_stock    TYPE eisbe,
         storage_bin           TYPE lgpbe,
+        " Reference unit / currency for the value formatting:
+        " the MARA base units frame the MARA quantity fields,
+        " the valuation area's currency (T001K) frames the
+        " MBEW currency fields.
+        weight_unit           TYPE gewei,
+        volume_unit           TYPE voleh,
+        valuation_currency    TYPE waers,
       END OF ty_record_context,
 
       " One descriptive field per decomposed segment - not more
@@ -119,6 +143,57 @@ CLASS zcl_tabkey_resolver DEFINITION
         iv_username        TYPE sy-uname
       RETURNING
         VALUE(rv_real_name) TYPE c LENGTH 80.
+
+    " Level decision of the viewer's level-aware filters:
+    " does the level (table) named in IV_TABNAME carry the
+    " segment named in IV_SEGMENT at all? IV_SEGMENT is one of
+    " 'PLANT', 'STORAGELOCATION', 'SALESORG', 'UNITOFMEASURE'.
+    " This is the same configuration knowledge as the CASE in
+    " decompose( ): MARC / MARD carry the plant, MARD the
+    " storage location, MVKE the sales organisation, MARM the
+    " unit of measure - and no other level does.
+    CLASS-METHODS level_filter_applies
+      IMPORTING
+        iv_tabname       TYPE tabname
+        iv_segment       TYPE string
+      RETURNING
+        VALUE(rv_applies) TYPE abap_bool.
+
+    " The composed rule the Query Provider (file 11) applies
+    " per finished row: a segment filter eliminates the row
+    " ONLY when the row's level carries the segment AND the
+    " row's segment value falls outside the filter range.
+    " Rows of levels without the segment pass every segment
+    " filter untouched - that is why a MARA row survives a
+    " plant filter of 1000 while a MARC row of plant 2000
+    " does not. Empty ranges filter nothing.
+    CLASS-METHODS passes_level_filters
+      IMPORTING
+        iv_tabname           TYPE tabname
+        is_key               TYPE ty_key
+        ir_plant             TYPE RANGE OF werks_d
+        ir_sales_org         TYPE RANGE OF vkorg
+        ir_storage_location  TYPE RANGE OF lgort_d
+        ir_unit_of_measure   TYPE RANGE OF meins
+      RETURNING
+        VALUE(rv_passes)     TYPE abap_bool.
+
+    " Display formatting of one raw CDPOS value. Quantity,
+    " currency and decimal fields are rendered with the
+    " locale number format and the field's decimals (DD03L);
+    " a quantity gains its unit and a currency its currency
+    " key when the reference is reachable from the row (own
+    " segments / re-read context). Everything else - texts,
+    " dates, codes, the 'KEY' rows - passes through raw.
+    CLASS-METHODS format_change_value
+      IMPORTING
+        iv_tabname       TYPE tabname
+        iv_fieldname     TYPE fieldname
+        iv_raw_value     TYPE c LENGTH 254
+        is_key           TYPE ty_key
+        is_context       TYPE ty_record_context
+      RETURNING
+        VALUE(rv_formatted) TYPE string.
 
 ENDCLASS.
 
@@ -225,9 +300,30 @@ CLASS zcl_tabkey_resolver IMPLEMENTATION.
             AND lgort = @is_key-storage_location
           INTO @rs_context-storage_bin.
 
+      WHEN 'MARA'.
+        " No context fields of its own - but the base units of
+        " the material are the reference units of its quantity
+        " fields (BRGEW -> GEWEI, VOLUM -> VOLEH), and the
+        " value formatting (format_change_value) needs them.
+        SELECT SINGLE gewei, voleh
+          FROM mara
+          WHERE matnr = @is_key-material
+          INTO ( @rs_context-weight_unit,
+                 @rs_context-volume_unit ).
+
+      WHEN 'MBEW'.
+        " The valuation record carries no currency of its own;
+        " the currency of an MBEW amount stands in the
+        " valuation area's customizing (T001K-WAERS). The
+        " value formatting needs it, so it is read here.
+        SELECT SINGLE waers
+          FROM t001k
+          WHERE bwkey = @is_key-valuation_area
+          INTO @rs_context-valuation_currency.
+
       WHEN OTHERS.
         " Tables without context fields in this package
-        " (MARA, MAKT, MBEW, MVKE, MLAN, ...): no re-read.
+        " (MAKT, MVKE, MLAN, ...): no re-read.
         " Adding one is a new branch here, nothing else moves.
     ENDCASE.
   ENDMETHOD.
@@ -344,6 +440,163 @@ CLASS zcl_tabkey_resolver IMPLEMENTATION.
     ELSE.
       rv_real_name = lv_name_last.
     ENDIF.
+  ENDMETHOD.
+
+
+  METHOD level_filter_applies.
+    " The level configuration of the level-aware filters.
+    " Keep this CASE in step with decompose( ): a segment
+    " filter may only bite on the levels whose TABKEY the
+    " CASE above actually fills with that segment.
+    CASE iv_segment.
+      WHEN 'PLANT'.
+        rv_applies = boolc( iv_tabname = 'MARC'
+                            OR iv_tabname = 'MARD' ).
+      WHEN 'STORAGELOCATION'.
+        rv_applies = boolc( iv_tabname = 'MARD' ).
+      WHEN 'SALESORG'.
+        rv_applies = boolc( iv_tabname = 'MVKE' ).
+      WHEN 'UNITOFMEASURE'.
+        rv_applies = boolc( iv_tabname = 'MARM' ).
+      WHEN OTHERS.
+        rv_applies = abap_false.
+    ENDCASE.
+  ENDMETHOD.
+
+
+  METHOD passes_level_filters.
+    " One check per segment filter, all with the same shape:
+    " the filter bites only when (a) a range was given at all,
+    " (b) the row's level carries the segment, and (c) the
+    " row's segment value lies outside the range. If any
+    " biting filter rejects the row, the row is out.
+    rv_passes = abap_true.
+
+    IF ir_plant IS NOT INITIAL
+       AND level_filter_applies( iv_tabname = iv_tabname
+                                 iv_segment = 'PLANT' )
+       AND is_key-plant NOT IN ir_plant.
+      rv_passes = abap_false.
+      RETURN.
+    ENDIF.
+
+    IF ir_storage_location IS NOT INITIAL
+       AND level_filter_applies( iv_tabname = iv_tabname
+                                 iv_segment = 'STORAGELOCATION' )
+       AND is_key-storage_location NOT IN ir_storage_location.
+      rv_passes = abap_false.
+      RETURN.
+    ENDIF.
+
+    IF ir_sales_org IS NOT INITIAL
+       AND level_filter_applies( iv_tabname = iv_tabname
+                                 iv_segment = 'SALESORG' )
+       AND is_key-sales_org NOT IN ir_sales_org.
+      rv_passes = abap_false.
+      RETURN.
+    ENDIF.
+
+    IF ir_unit_of_measure IS NOT INITIAL
+       AND level_filter_applies( iv_tabname = iv_tabname
+                                 iv_segment = 'UNITOFMEASURE' )
+       AND is_key-unit_of_measure NOT IN ir_unit_of_measure.
+      rv_passes = abap_false.
+      RETURN.
+    ENDIF.
+  ENDMETHOD.
+
+
+  METHOD format_change_value.
+    " Default: the raw CDPOS string, unchanged. Formatting is
+    " an addition for the numeric fields named below, never a
+    " reinterpretation of texts, dates or codes.
+    rv_formatted = iv_raw_value.
+
+    " Initial values stay initial, and the 'KEY' rows of an
+    " insert / delete carry the record key as their "value" -
+    " that is a key, not a number, and is never formatted.
+    IF iv_raw_value IS INITIAL OR iv_fieldname = 'KEY'.
+      RETURN.
+    ENDIF.
+
+    " DDIC facts of the changed field: its data type, its
+    " decimals and its reference field (the field that holds
+    " the unit / currency of a QUAN / CURR field).
+    DATA lv_datatype TYPE datatype.
+    DATA lv_decimals TYPE decimals.
+    DATA lv_reffield TYPE reffield.
+    SELECT SINGLE datatype, decimals, reffield
+      FROM dd03l
+      WHERE tabname  = @iv_tabname
+        AND fieldname = @iv_fieldname
+      INTO ( @lv_datatype, @lv_decimals, @lv_reffield ).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+
+    CASE lv_datatype.
+      WHEN 'QUAN' OR 'CURR' OR 'DEC'.
+        " CDPOS stores the value in internal format; a value
+        " that does not parse as a number is not forced into
+        " one - it passes through raw.
+        DATA lv_number TYPE decfloat34.
+        TRY.
+            lv_number = CONV decfloat34( iv_raw_value ).
+          CATCH cx_sy_conversion_no_number.
+            RETURN.
+        ENDTRY.
+
+        " Reference unit / currency, resolved from the row
+        " itself - the only places this package can reach
+        " without another database read per row:
+        "   - a MARM row's own key unit (MEINH),
+        "   - the MARA base units from the re-read (GEWEI for
+        "     BRGEW / NTGEW, VOLEH for VOLUM),
+        "   - the valuation area's currency from the re-read
+        "     (T001K-WAERS) for the MBEW amount fields.
+        DATA lv_unit TYPE string.
+        IF lv_datatype = 'QUAN'.
+          CASE lv_reffield.
+            WHEN 'MEINH'.
+              lv_unit = is_key-unit_of_measure.
+            WHEN 'GEWEI'.
+              lv_unit = is_context-weight_unit.
+            WHEN 'VOLEH'.
+              lv_unit = is_context-volume_unit.
+          ENDCASE.
+        ELSEIF lv_datatype = 'CURR'
+               AND iv_tabname = 'MBEW'.
+          lv_unit = is_context-valuation_currency.
+        ENDIF.
+
+        " A currency formats with ITS decimals (TCURX), not
+        " with the field's - most currencies use 2, some 0.
+        DATA lv_dec TYPE i.
+        lv_dec = lv_decimals.
+        IF lv_datatype = 'CURR' AND lv_unit IS NOT INITIAL.
+          DATA lv_currdec TYPE currdec.
+          SELECT SINGLE currdec
+            FROM tcurx
+            WHERE currkey = @lv_unit
+            INTO @lv_currdec.
+          IF sy-subrc = 0.
+            lv_dec = lv_currdec.
+          ENDIF.
+        ENDIF.
+
+        DATA(lv_number_text) =
+          |{ lv_number DECIMALS = lv_dec NUMBER = ENVIRONMENT }|.
+
+        IF lv_unit IS NOT INITIAL.
+          rv_formatted = |{ lv_number_text } { lv_unit }|.
+        ELSE.
+          rv_formatted = lv_number_text.
+        ENDIF.
+
+      WHEN OTHERS.
+        " CHAR, DATS, NUMC, ...: raw passthrough (see header).
+        RETURN.
+    ENDCASE.
   ENDMETHOD.
 
 ENDCLASS.

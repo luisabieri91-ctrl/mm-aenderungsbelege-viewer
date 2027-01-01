@@ -14,6 +14,14 @@
 "  name resolution (files 12, steps 2 and 3) - those need a
 "  system that actually carries material data.
 "
+"  The second group of tests covers the LEVEL-AWARE filter
+"  decision (level_filter_applies / passes_level_filters,
+"  file 12): which table level a segment filter may bite on.
+"  That decision is pure configuration too - no data needed -
+"  and it is the rule that keeps the viewer's plant filter
+"  from hiding every MARA row. Green tests here prove the
+"  decision table, not the provider's wiring of it (file 11).
+"
 "  All keys below are built from the package's fictional demo
 "  material DEMO1001 in client 100. TABKEY layout (S/4HANA):
 "  chars 1-3 MANDT, chars 4-43 MATNR (40), then the segment(s)
@@ -32,7 +40,14 @@ CLASS ltc_tabkey_resolver DEFINITION FINAL FOR TESTING
       mard_plant_storage_location  FOR TESTING,
       mvke_sales_segments          FOR TESTING,
       mbew_valuation_segments      FOR TESTING,
-      short_tabkey_stays_initial   FOR TESTING.
+      short_tabkey_stays_initial   FOR TESTING,
+      " The level-aware filter decision (file 12).
+      level_filter_matrix          FOR TESTING,
+      mara_row_survives_plant_filter FOR TESTING,
+      marc_row_plant_decides       FOR TESTING,
+      mard_row_storage_loc_decides FOR TESTING,
+      mvke_row_sales_org_decides   FOR TESTING,
+      unit_filter_bites_only_on_marm FOR TESTING.
 
     " The 40-char MATNR segment of every TABKEY below:
     " 'DEMO1001' in its internal form (left-aligned, padded
@@ -194,6 +209,212 @@ CLASS ltc_tabkey_resolver IMPLEMENTATION.
     cl_abap_unit_assert=>assert_initial(
       act = ls_key-storage_location
       msg = 'Short key: storage location must stay initial' ).
+  ENDMETHOD.
+
+
+  METHOD level_filter_matrix.
+    " The decision table itself: which level carries which
+    " segment. One assert per cell that matters - the levels
+    " of the package against the four segment filters.
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MARC' iv_segment = 'PLANT' )
+      msg = 'MARC must carry the plant segment' ).
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MARD' iv_segment = 'PLANT' )
+      msg = 'MARD must carry the plant segment' ).
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MARA' iv_segment = 'PLANT' )
+      msg = 'MARA must NOT carry the plant segment' ).
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MVKE' iv_segment = 'PLANT' )
+      msg = 'MVKE must NOT carry the plant segment' ).
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MARD' iv_segment = 'STORAGELOCATION' )
+      msg = 'MARD must carry the storage location segment' ).
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MARC' iv_segment = 'STORAGELOCATION' )
+      msg = 'MARC must NOT carry the storage location segment' ).
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MVKE' iv_segment = 'SALESORG' )
+      msg = 'MVKE must carry the sales org segment' ).
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MARC' iv_segment = 'SALESORG' )
+      msg = 'MARC must NOT carry the sales org segment' ).
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MARM' iv_segment = 'UNITOFMEASURE' )
+      msg = 'MARM must carry the unit segment' ).
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>level_filter_applies(
+              iv_tabname = 'MARC' iv_segment = 'UNITOFMEASURE' )
+      msg = 'MARC must NOT carry the unit segment' ).
+  ENDMETHOD.
+
+
+  METHOD mara_row_survives_plant_filter.
+    " The signature case of the level-aware rule: the filter
+    " bar says plant 1000, and a MARA row - whose level has
+    " no plant at all - must SURVIVE. A flat filter would
+    " compare the row's empty plant against 1000 and hide
+    " the row; the level-aware rule never applies the filter
+    " to this level in the first place.
+    DATA lr_plant TYPE RANGE OF werks_d.
+    lr_plant = VALUE #( ( sign = 'I' option = 'EQ' low = '1000' ) ).
+
+    DATA(ls_key) = VALUE zcl_tabkey_resolver=>ty_key(
+                     material = 'DEMO1001' ).
+
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MARA'
+              is_key              = ls_key
+              ir_plant            = lr_plant
+              ir_sales_org        = VALUE #( )
+              ir_storage_location = VALUE #( )
+              ir_unit_of_measure  = VALUE #( ) )
+      msg = 'MARA row must survive a plant filter' ).
+  ENDMETHOD.
+
+
+  METHOD marc_row_plant_decides.
+    " Same filter, MARC level: now the plant segment exists,
+    " so the value decides - plant 2000 falls to filter 1000,
+    " plant 1000 passes it.
+    DATA lr_plant TYPE RANGE OF werks_d.
+    lr_plant = VALUE #( ( sign = 'I' option = 'EQ' low = '1000' ) ).
+
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MARC'
+              is_key              = VALUE #(
+                                      material = 'DEMO1001'
+                                      plant    = '2000' )
+              ir_plant            = lr_plant
+              ir_sales_org        = VALUE #( )
+              ir_storage_location = VALUE #( )
+              ir_unit_of_measure  = VALUE #( ) )
+      msg = 'MARC row of plant 2000 must fail filter 1000' ).
+
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MARC'
+              is_key              = VALUE #(
+                                      material = 'DEMO1001'
+                                      plant    = '1000' )
+              ir_plant            = lr_plant
+              ir_sales_org        = VALUE #( )
+              ir_storage_location = VALUE #( )
+              ir_unit_of_measure  = VALUE #( ) )
+      msg = 'MARC row of plant 1000 must pass filter 1000' ).
+  ENDMETHOD.
+
+
+  METHOD mard_row_storage_loc_decides.
+    " MARD carries plant AND storage location: the plant of
+    " the row passes, its storage location does not - the
+    " row is out. And the MARC level, which has no storage
+    " location, is untouched by the same filter.
+    DATA lr_lgort TYPE RANGE OF lgort_d.
+    lr_lgort = VALUE #( ( sign = 'I' option = 'EQ' low = '0001' ) ).
+
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MARD'
+              is_key              = VALUE #(
+                                      material        = 'DEMO1001'
+                                      plant           = '1000'
+                                      storage_location = '0002' )
+              ir_plant            = VALUE #( )
+              ir_sales_org        = VALUE #( )
+              ir_storage_location = lr_lgort
+              ir_unit_of_measure  = VALUE #( ) )
+      msg = 'MARD row of LgOrt 0002 must fail filter 0001' ).
+
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MARC'
+              is_key              = VALUE #(
+                                      material = 'DEMO1001'
+                                      plant    = '1000' )
+              ir_plant            = VALUE #( )
+              ir_sales_org        = VALUE #( )
+              ir_storage_location = lr_lgort
+              ir_unit_of_measure  = VALUE #( ) )
+      msg = 'MARC row must survive a storage location filter' ).
+  ENDMETHOD.
+
+
+  METHOD mvke_row_sales_org_decides.
+    " The sales-organisation filter bites only on MVKE: an
+    " MVKE row of VKORG 2000 falls to filter 1000, and a
+    " MARC row - no sales segment - survives the same filter.
+    DATA lr_salesorg TYPE RANGE OF vkorg.
+    lr_salesorg = VALUE #( ( sign = 'I' option = 'EQ' low = '1000' ) ).
+
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MVKE'
+              is_key              = VALUE #(
+                                      material  = 'DEMO1001'
+                                      sales_org = '2000' )
+              ir_plant            = VALUE #( )
+              ir_sales_org        = lr_salesorg
+              ir_storage_location = VALUE #( )
+              ir_unit_of_measure  = VALUE #( ) )
+      msg = 'MVKE row of VKORG 2000 must fail filter 1000' ).
+
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MARC'
+              is_key              = VALUE #(
+                                      material = 'DEMO1001'
+                                      plant    = '1000' )
+              ir_plant            = VALUE #( )
+              ir_sales_org        = lr_salesorg
+              ir_storage_location = VALUE #( )
+              ir_unit_of_measure  = VALUE #( ) )
+      msg = 'MARC row must survive a sales org filter' ).
+  ENDMETHOD.
+
+
+  METHOD unit_filter_bites_only_on_marm.
+    " The unit filter follows the same rule: a MARM row of
+    " unit ST falls to a KAR filter; a MARC row has no unit
+    " segment and survives.
+    DATA lr_meinh TYPE RANGE OF meins.
+    lr_meinh = VALUE #( ( sign = 'I' option = 'EQ' low = 'KAR' ) ).
+
+    cl_abap_unit_assert=>assert_false(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MARM'
+              is_key              = VALUE #(
+                                      material        = 'DEMO1001'
+                                      unit_of_measure = 'ST' )
+              ir_plant            = VALUE #( )
+              ir_sales_org        = VALUE #( )
+              ir_storage_location = VALUE #( )
+              ir_unit_of_measure  = lr_meinh )
+      msg = 'MARM row of unit ST must fail filter KAR' ).
+
+    cl_abap_unit_assert=>assert_true(
+      act = zcl_tabkey_resolver=>passes_level_filters(
+              iv_tabname          = 'MARC'
+              is_key              = VALUE #(
+                                      material = 'DEMO1001'
+                                      plant    = '1000' )
+              ir_plant            = VALUE #( )
+              ir_sales_org        = VALUE #( )
+              ir_storage_location = VALUE #( )
+              ir_unit_of_measure  = lr_meinh )
+      msg = 'MARC row must survive a unit filter' ).
   ENDMETHOD.
 
 ENDCLASS.

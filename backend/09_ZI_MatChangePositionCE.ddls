@@ -26,7 +26,29 @@
         username itself sits on the header level, file 08 -
         the position carries it so a row answers "who"
         without a second read),
-      - and the actual change: field name, old value, new value.
+      - when it happened: the header's change date and time
+        (CDHDR UDATE / UTIME), carried onto the row by the
+        provider for the same reason - the viewer is a
+        SINGLE-LAYER protocol over this entity, so a row must
+        answer "when" on its own, and the date range of the
+        viewer's filter bar filters on ChangeDate,
+      - and the actual change: field name, old value, new
+        value - raw (ValueOld / ValueNew, exactly as CDPOS
+        stores them) and as display values (ValueOldFormatted
+        / ValueNewFormatted, e.g. "1,250 KG"; the formatting
+        rule and its limits stand in file 12).
+
+    TableName is a key field of this entity on purpose: it is
+    the LEVEL of the row. The viewer groups and tabs by it
+    (one tab per table - MARA, MAKT, MARM, MARC, MARD, MBEW,
+    MVKE, MLAN), and the provider's level-aware segment
+    filters key off it (file 11).
+
+    FullTextSearch at the end of this entity is a FILTER-ONLY
+    element: the provider reads its filter value as the
+    viewer's search string and never fills it. It exists
+    because a Custom Entity has no other channel for a
+    free-text search across fields.
 
     One row = one changed field of one record. Segments that do
     not belong to the row's table stay initial, and their names
@@ -124,6 +146,9 @@ define custom entity ZI_MatChangePositionCE
       @EndUserText.label: 'Valuation Type (MBEW)'
       ValuationType           : bwtar;
 
+      @UI: {
+        selectionField: [ { position: 80 } ]
+      }
       @EndUserText.label: 'Sales Organization (MVKE)'
       SalesOrg                : vkorg;
 
@@ -168,8 +193,14 @@ define custom entity ZI_MatChangePositionCE
              (resolver file 12, resolve_user_name). Technical
              users (batch / RFC / ALE) often have no person
              behind them - UserRealName then stays empty and
-             the bare UserName is what the viewer shows. --- */
+             the bare UserName is what the viewer shows. The
+             viewer filters on UserName (its BENUTZER dropdown
+             shows "CODE · Nachname, Vorname"). --- */
 
+      @UI: {
+        selectionField: [ { position: 60 } ],
+        lineItem:       [ { position: 102 } ]
+      }
       @EndUserText.label: 'Changed By (CDHDR User Name)'
       UserName                : abap.char( 12 );
 
@@ -178,6 +209,26 @@ define custom entity ZI_MatChangePositionCE
       }
       @EndUserText.label: 'Real Name (USR21 · ADRP)'
       UserRealName            : abap.char( 80 );
+
+      /* --- When it happened. UDATE / UTIME are header fields
+             (CDHDR) like the USERNAME: the provider (file 11,
+             step 2b) reads them per change number and puts
+             them on the row, so the single-layer protocol can
+             show a date per row and the filter bar can filter
+             a date range on this level. --- */
+
+      @UI: {
+        selectionField: [ { position: 90 } ],
+        lineItem:       [ { position: 115 } ]
+      }
+      @EndUserText.label: 'Change Date (CDHDR)'
+      ChangeDate              : abap.dats;
+
+      @UI: {
+        lineItem: [ { position: 116 } ]
+      }
+      @EndUserText.label: 'Change Time (CDHDR)'
+      ChangeTime              : abap.tims;
 
       /* --- Context from the re-read source record (resolver,
              step 2). MARM is the worked example: for a UMREZ /
@@ -190,10 +241,26 @@ define custom entity ZI_MatChangePositionCE
       @EndUserText.label: 'Conversion Denominator (MARM, re-read)'
       UnitConvDenominator     : abap.dec( 10, 0 );
 
+      /* The MARC / MARD context the resolver already reads
+         (file 12, step 2) - exposed here so the position
+         carries the same context the classic path (file 05)
+         shows: the plant's MRP type and safety stock, the
+         storage location's bin. */
+
+      @EndUserText.label: 'MRP Type (MARC, re-read)'
+      PlantMrpType            : dismm;
+
+      @EndUserText.label: 'Safety Stock (MARC, re-read)'
+      PlantSafetyStock        : eisbe;
+
+      @EndUserText.label: 'Storage Bin (MARD, re-read)'
+      StorageBin              : lgpbe;
+
       /* --- The change itself --- */
 
       @UI: {
-        lineItem: [ { position: 110 } ]
+        selectionField: [ { position: 70 } ],
+        lineItem:       [ { position: 110 } ]
       }
       @EndUserText.label: 'Change Indicator (U/I/D/E)'
       ChangeIndicator         : abap.char( 1 );
@@ -209,4 +276,32 @@ define custom entity ZI_MatChangePositionCE
       }
       @EndUserText.label: 'New Value'
       ValueNew                : abap.char( 254 );
+
+      /* Display form of the two values above, built by the
+         provider with the resolver's format_change_value
+         (file 12): quantity and currency fields gain their
+         unit / currency and the locale number format; every
+         other value is identical to the raw value. A viewer
+         shows these two fields and keeps the raw pair for
+         drill-down and support. */
+
+      @EndUserText.label: 'Old Value (formatted)'
+      ValueOldFormatted       : abap.char( 254 );
+
+      @EndUserText.label: 'New Value (formatted)'
+      ValueNewFormatted       : abap.char( 254 );
+
+      /* FILTER-ONLY element - never filled by the provider.
+         The viewer's SUCHE field sends its text as an EQ
+         filter on this element; the provider (file 11) reads
+         that single value and matches it as a substring
+         across change number, table, field, material, raw
+         TABKEY, user name and real name. Hidden in every UI:
+         it is a filter channel, not data. */
+
+      @UI: {
+        hidden: true
+      }
+      @EndUserText.label: 'Full-Text Search (filter only)'
+      FullTextSearch          : abap.char( 60 );
 }

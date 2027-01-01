@@ -12,33 +12,75 @@
 "                   (ZCL_TABKEY_RESOLVER, file 12 - the S/4HANA
 "                   field lengths live there, not here).
 "    (b) RE-READ    the source record with the decomposed key
-"                   (MARM fully worked; MARC / MARD same pattern).
+"                   (MARM fully worked; MARC / MARD same pattern;
+"                   MARA / MBEW contribute the reference unit /
+"                   currency for the formatting step).
 "    (c) RESOLVE    the descriptive name of every segment
 "                   (MAKT, T001W, T001L, T006, TVKOT, TVTWT,
 "                   T005T).
+"    (d) WHO / WHEN the header's USERNAME, change date and
+"                   time (CDHDR, step 2b), the user resolved
+"                   to the person's real name (USR21 · ADRP).
+"    (e) FORMAT     the display values (resolver,
+"                   format_change_value): quantities and
+"                   amounts gain unit / currency and the
+"                   locale number format; the raw pair
+"                   VALUE_OLD / VALUE_NEW stays untouched.
 "
-"  WHO: the USERNAME is not on the position - it sits on the
-"  header (CDHDR). Step 2b below reads it once per change
-"  number and resolves each distinct user to the person's
-"  real name (USR21 · ADRP, file 12), buffered in a hashed
-"  table - the per-row loop only looks both values up.
+"  FILTER HANDLING - the viewer is a single-layer protocol
+"  over this entity, and its filter bar has four kinds of
+"  fields; each kind lands at a different step here:
 "
-"  FILTER HANDLING - two kinds of filters exist at this level:
-"    - CDPOS filters (material, change number, table, field) go
-"      into the SELECT, they shrink the read set.
-"    - Segment filters (plant, storage location, unit, ...)
-"      cannot go into the SELECT: the segments do not exist as
-"      columns anywhere, they are computed in step (a). They are
-"      applied AFTER decomposition, on the finished rows.
-"  Sorting and paging likewise run on the finished rows - a
-"  Custom Entity computes first and pages last. (For very large
+"    1. CDPOS filters go into the SELECT - they shrink the
+"       read set: change number, table, field, the row's own
+"       change indicator (CHNGIND), and the material as a
+"       range when the range is a real range (BT or several
+"       entries).
+"    2. MATERIAL AS TEXT: a single EQ or CP entry on
+"       MATERIALNUMBER is the viewer's MATERIAL / ARTIKEL
+"       field, and the viewer matches it as a SUBSTRING of
+"       the material number (demo behaviour). It is therefore
+"       applied after the read, on the finished rows - not
+"       in the SELECT. (Power users who need the exact range
+"       semantics send BT; see README.)
+"    3. Header-sourced filters can only be applied once the
+"       header is read (step 2b): USERNAME and the change
+"       date range (on the row's ChangeDate).
+"    4. SEGMENT FILTERS ARE LEVEL-AWARE - the signature
+"       behaviour of the viewer. Plant, storage location,
+"       sales organisation and unit do not exist as columns
+"       anywhere; they are computed in step (a). A segment
+"       filter eliminates a row ONLY when the row's table
+"       level carries that segment: a plant filter bites on
+"       MARC / MARD rows and leaves MARA, MAKT, MARM, MBEW,
+"       MVKE and MLAN rows untouched, however the filter is
+"       set; a sales-organisation filter bites only on MVKE.
+"       The decision itself is configuration and lives in
+"       the resolver (level_filter_applies /
+"       passes_level_filters, file 12), unit-tested in
+"       file 16. Without this rule the flat position table
+"       would hide every row whose level has no plant the
+"       moment a plant is entered - the viewer would lie.
+"
+"  SEARCH: the filter-only element FullTextSearch (file 09)
+"  carries the viewer's SUCHE text as a single EQ value. It
+"  is matched here as a substring across change number,
+"  table, field, material number, the raw TABKEY, user name
+"  and resolved real name - the same fields the viewer
+"  searches.
+"
+"  Sorting and paging run on the finished rows - a Custom
+"  Entity computes first and pages last. (For very large
 "  result sets a production version would buffer the re-reads
-"  and the text lookups of file 12 instead of reading per row;
-"  the per-row form is kept here because it shows the flow.)
+"  and the text lookups of file 12 instead of reading per row,
+"  and would push an entry condition - material or change
+"  number - before the CDPOS read; the per-row form is kept
+"  here because it shows the flow.)
 "
-"  HONEST LIMIT OF THE RE-READ: step (b) returns TODAY's source
-"  record. The historical truth stays in VALUE_OLD / VALUE_NEW;
-"  steps (b) and (c) add context and names, never history.
+"  HONEST LIMIT OF THE RE-READ: step (b) returns TODAY's
+"  source record. The historical truth stays in VALUE_OLD /
+"  VALUE_NEW; steps (b), (c) and (e) add context, names and
+"  display form, never history.
 " ---------------------------------------------------------------------
 CLASS zcl_mat_change_position_qp DEFINITION
   PUBLIC
@@ -59,40 +101,81 @@ CLASS zcl_mat_change_position_qp IMPLEMENTATION.
 
     TRY.
         " ---------------------------------------------------------
-        " 1) Take over the request: filter ranges (CDPOS filters
-        "    and segment filters are separated below), sorting,
-        "    paging, total-count flag.
+        " 1) Take over the request and sort its filter ranges
+        "    into the four kinds of the header comment.
         " ---------------------------------------------------------
         DATA(lo_filter) = io_request->get_filter( ).
         DATA(lt_ranges) = lo_filter->get_as_ranges( ).
 
-        " Filters that exist as CDPOS columns
-        DATA lr_objectid TYPE RANGE OF cdpos-objectid.
+        " Kind 1: CDPOS filters (into the SELECT)
         DATA lr_changenr TYPE RANGE OF cdpos-changenr.
         DATA lr_tabname  TYPE RANGE OF cdpos-tabname.
         DATA lr_fname    TYPE RANGE OF cdpos-fname.
+        DATA lr_chngind  TYPE RANGE OF cdpos-chngind.
+        DATA lr_objectid TYPE RANGE OF cdpos-objectid.
 
-        " Filters on computed segments (applied after step (a))
-        DATA lr_plant TYPE RANGE OF werks_d.
-        DATA lr_lgort TYPE RANGE OF lgort_d.
-        DATA lr_meinh TYPE RANGE OF meins.
+        " Kind 2: material as text (substring, after the read)
+        DATA lv_material_text TYPE string.
+
+        " Kind 3: header-sourced filters (after step 2b)
+        DATA lr_username   TYPE RANGE OF cdhdr-username.
+        DATA lr_changedate TYPE RANGE OF cdhdr-udate.
+
+        " Kind 4: segment filters (level-aware, after step (a))
+        DATA lr_plant    TYPE RANGE OF werks_d.
+        DATA lr_lgort    TYPE RANGE OF lgort_d.
+        DATA lr_salesorg TYPE RANGE OF vkorg.
+        DATA lr_meinh    TYPE RANGE OF meins.
+
+        " Search text (filter-only element FullTextSearch)
+        DATA lv_search TYPE string.
 
         LOOP AT lt_ranges INTO DATA(ls_range).
           CASE ls_range-name.
             WHEN 'MATERIALNUMBER'.
-              lr_objectid = CORRESPONDING #( ls_range-range ).
+              " One EQ / CP entry = the viewer's material
+              " text field: substring semantics, applied
+              " after the read (kind 2). Anything else is a
+              " real range and goes into the SELECT (kind 1).
+              IF lines( ls_range-range ) = 1.
+                DATA(ls_mat_entry) = ls_range-range[ 1 ].
+                IF ls_mat_entry-option = 'EQ'
+                   OR ls_mat_entry-option = 'CP'.
+                  lv_material_text = ls_mat_entry-low.
+                  " A CP pattern carries its asterisks with
+                  " it; the substring itself is what matches.
+                  REPLACE ALL OCCURRENCES OF '*' IN lv_material_text
+                    WITH ''.
+                ELSE.
+                  lr_objectid = CORRESPONDING #( ls_range-range ).
+                ENDIF.
+              ELSE.
+                lr_objectid = CORRESPONDING #( ls_range-range ).
+              ENDIF.
             WHEN 'CHANGENUMBER'.
               lr_changenr = CORRESPONDING #( ls_range-range ).
             WHEN 'TABLENAME'.
               lr_tabname = CORRESPONDING #( ls_range-range ).
             WHEN 'FIELDNAME'.
               lr_fname = CORRESPONDING #( ls_range-range ).
+            WHEN 'CHANGEINDICATOR'.
+              lr_chngind = CORRESPONDING #( ls_range-range ).
+            WHEN 'USERNAME'.
+              lr_username = CORRESPONDING #( ls_range-range ).
+            WHEN 'CHANGEDATE'.
+              lr_changedate = CORRESPONDING #( ls_range-range ).
             WHEN 'PLANT'.
               lr_plant = CORRESPONDING #( ls_range-range ).
             WHEN 'STORAGELOCATION'.
               lr_lgort = CORRESPONDING #( ls_range-range ).
+            WHEN 'SALESORG'.
+              lr_salesorg = CORRESPONDING #( ls_range-range ).
             WHEN 'UNITOFMEASURE'.
               lr_meinh = CORRESPONDING #( ls_range-range ).
+            WHEN 'FULLTEXTSEARCH'.
+              IF lines( ls_range-range ) = 1.
+                lv_search = ls_range-range[ 1 ]-low.
+              ENDIF.
           ENDCASE.
         ENDLOOP.
 
@@ -102,11 +185,11 @@ CLASS zcl_mat_change_position_qp IMPLEMENTATION.
 
         " ---------------------------------------------------------
         " 2) Read the raw positions. OBJECTCLAS is fixed to
-        "    MATERIAL; OBJECTID carries the material number, so
-        "    the material filter of the app lands here directly.
+        "    MATERIAL; OBJECTID carries the material number.
         "    CDPOS is one of the largest tables in the system -
         "    never call this provider without at least material
-        "    or change number (see README, performance section).
+        "    or change number in a productive setting (see
+        "    README, performance section).
         " ---------------------------------------------------------
         SELECT objectclas, objectid, changenr,
                tabname, tabkey, fname,
@@ -117,19 +200,23 @@ CLASS zcl_mat_change_position_qp IMPLEMENTATION.
             AND changenr IN @lr_changenr
             AND tabname  IN @lr_tabname
             AND fname    IN @lr_fname
+            AND chngind  IN @lr_chngind
           INTO TABLE @DATA(lt_cdpos).
 
         " ---------------------------------------------------------
-        " 2b) Who made the changes: read the header's USERNAME
-        "     once per change number (CDHDR), then resolve each
-        "     distinct user to the person's real name via
-        "     USR21 · ADRP (file 12). Both lookups are buffered -
-        "     step 3 only reads from these two tables.
+        " 2b) Who made the changes, and when: read the header's
+        "     USERNAME, UDATE and UTIME once per change number
+        "     (CDHDR), then resolve each distinct user to the
+        "     person's real name via USR21 · ADRP (file 12).
+        "     Both lookups are buffered - step 3 only reads
+        "     from these two tables.
         " ---------------------------------------------------------
         TYPES:
           BEGIN OF ty_user,
-            changenr TYPE cdhdr-changenr,
-            username TYPE cdhdr-username,
+            changenr   TYPE cdhdr-changenr,
+            username   TYPE cdhdr-username,
+            change_date TYPE cdhdr-udate,
+            change_time TYPE cdhdr-utime,
           END OF ty_user,
           BEGIN OF ty_real_name,
             username  TYPE cdhdr-username,
@@ -138,7 +225,7 @@ CLASS zcl_mat_change_position_qp IMPLEMENTATION.
 
         DATA lt_users TYPE STANDARD TABLE OF ty_user WITH EMPTY KEY.
         IF lt_cdpos IS NOT INITIAL.
-          SELECT changenr, username
+          SELECT changenr, username, udate, utime
             FROM cdhdr
             FOR ALL ENTRIES IN @lt_cdpos
             WHERE objectclas = 'MATERIAL'
@@ -160,9 +247,10 @@ CLASS zcl_mat_change_position_qp IMPLEMENTATION.
         ENDLOOP.
 
         " ---------------------------------------------------------
-        " 3) Per row: decompose -> re-read -> resolve names,
-        "    then apply the segment filters that only exist on
-        "    the finished row.
+        " 3) Per row: decompose -> re-read -> resolve names ->
+        "    who / when -> format, then apply the filters that
+        "    only exist on the finished row (kinds 2, 3 and 4
+        "    plus the search).
         " ---------------------------------------------------------
         LOOP AT lt_cdpos INTO DATA(ls_cdpos).
 
@@ -180,7 +268,7 @@ CLASS zcl_mat_change_position_qp IMPLEMENTATION.
           DATA(ls_names) = zcl_tabkey_resolver=>resolve_names(
                              is_key = ls_key ).
 
-          " (d) Who: header user + resolved real name (step 2b)
+          " (d) Who / when: header values + real name (step 2b)
           DATA(ls_user_row) = VALUE #( lt_users[
                                   changenr = ls_cdpos-changenr ] OPTIONAL ).
           DATA(ls_name_row) = VALUE #( lt_real_names[
@@ -212,18 +300,80 @@ CLASS zcl_mat_change_position_qp IMPLEMENTATION.
             countryname            = ls_names-country_name
             username               = ls_user_row-username
             userrealname           = ls_name_row-real_name
+            changedate             = ls_user_row-change_date
+            changetime             = ls_user_row-change_time
             unitconvnumerator      = ls_context-unit_conv_numerator
             unitconvdenominator    = ls_context-unit_conv_denominator
+            plantmrptype           = ls_context-plant_mrp_type
+            plantsafetystock       = ls_context-plant_safety_stock
+            storagebin             = ls_context-storage_bin
             changeindicator        = ls_cdpos-chngind
             valueold               = ls_cdpos-value_old
             valuenew               = ls_cdpos-value_new ).
 
-          " Segment filters: only now do Plant & Co. exist
-          IF ls_position-plant           IN lr_plant
-             AND ls_position-storagelocation IN lr_lgort
-             AND ls_position-unitofmeasure   IN lr_meinh.
-            APPEND ls_position TO lt_result.
+          " (e) Display values: quantities and amounts gain
+          "     their unit / currency (resolver, file 12);
+          "     everything else stays the raw string.
+          ls_position-valueoldformatted =
+            zcl_tabkey_resolver=>format_change_value(
+              iv_tabname   = ls_cdpos-tabname
+              iv_fieldname = ls_cdpos-fname
+              iv_raw_value = ls_cdpos-value_old
+              is_key       = ls_key
+              is_context   = ls_context ).
+          ls_position-valuenewformatted =
+            zcl_tabkey_resolver=>format_change_value(
+              iv_tabname   = ls_cdpos-tabname
+              iv_fieldname = ls_cdpos-fname
+              iv_raw_value = ls_cdpos-value_new
+              is_key       = ls_key
+              is_context   = ls_context ).
+
+          " --- Filters on the finished row ---
+
+          " Kind 4: the level-aware segment filters. The
+          " decision which level a filter may bite on is the
+          " resolver's (file 12) - not a CASE here.
+          IF NOT zcl_tabkey_resolver=>passes_level_filters(
+                   iv_tabname          = ls_cdpos-tabname
+                   is_key              = ls_key
+                   ir_plant            = lr_plant
+                   ir_sales_org        = lr_salesorg
+                   ir_storage_location = lr_lgort
+                   ir_unit_of_measure  = lr_meinh ).
+            CONTINUE.
           ENDIF.
+
+          " Kind 3: header-sourced filters (user, date range).
+          " An empty range filters nothing (IN is true).
+          IF ls_position-username   NOT IN lr_username
+             OR ls_position-changedate NOT IN lr_changedate.
+            CONTINUE.
+          ENDIF.
+
+          " Kind 2: material as text - substring of the
+          " material number, case-insensitive (CS). OBJECTID
+          " carries the ALPHA form (leading zeros); a text
+          " like '1001' matches inside it either way.
+          IF lv_material_text IS NOT INITIAL
+             AND NOT ( ls_position-materialnumber CS lv_material_text ).
+            CONTINUE.
+          ENDIF.
+
+          " Search: substring across the fields the viewer
+          " searches (CS is case-insensitive).
+          IF lv_search IS NOT INITIAL
+             AND NOT (    ls_position-changenumber   CS lv_search
+                       OR ls_position-tablename     CS lv_search
+                       OR ls_position-fieldname     CS lv_search
+                       OR ls_position-materialnumber CS lv_search
+                       OR ls_position-tablekey      CS lv_search
+                       OR ls_position-username      CS lv_search
+                       OR ls_position-userrealname  CS lv_search ).
+            CONTINUE.
+          ENDIF.
+
+          APPEND ls_position TO lt_result.
         ENDLOOP.
 
         " ---------------------------------------------------------
