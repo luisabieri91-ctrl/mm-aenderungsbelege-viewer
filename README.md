@@ -22,13 +22,6 @@
 > authorizations in place, and on the system configuration. Anyone who
 > wants to use the code should therefore verify it in their own system
 > first and adapt it to local conditions where necessary.
->
-> **请注意：** 本代码包是一份参考实现，仅供学习与参考使用。全部代码
-> 尚未在真实的 SAP 系统上激活或测试。作者已经认真推敲了实现逻辑，
-> 并认为整体设计是成立的，但无法保证代码无需修改即可编译或成功
-> 运行。代码在具体系统中的实际表现取决于系统版本、现有数据、权限
-> 设置和系统配置。使用者请先在自己的系统中进行验证，并根据实际
-> 情况作出必要调整。
 
 Ein reines Anzeige-Projekt (read-only): Die Änderungsbelege des
 Materialstamms (Objektklasse `MATERIAL`) werden aus `CDHDR` / `CDPOS`
@@ -429,62 +422,3 @@ Vier Stufen, von „läuft überall" bis „läuft echt":
    Änderung erscheint im Viewer mit zerlegtem Schlüssel und
    aufgelösten Namen (Deployment-Schritt 5).
 
----
-
-## 中文摘要
-
-这是一个**只读**的物料主数据变更记录查看器，全部为虚构/通用内容，
-不含任何真实公司信息。v2 的关键修正：`TABKEY` 不再被当成展示
-字符串原样交付，而是按真实做法**拆解后再用**：
-
-- **后端（CDS）三层**：接口层 `ZI_*` 在 `CDHDR` / `CDPOS` 上只做
-  过滤（对象类 = `MATERIAL`）；中间层 `ZI_MatChangePositionResolved`
-  做三件事——① 按 `TABNAME` 用 `CASE` + `substring()`（S/4HANA
-  字段长度）把 TABKEY 拆成工厂、库存地点、计量单位、评估范围等
-  键段；② 用拆出的键**回读源表**（MARM 以物料号+单位回读，
-  MARC/MARD 同理），让旧值→新值带上记录上下文；③ 通过文本表
-  关联为每个拆出的键解析**名称**（MAKT 物料描述、T001W 工厂名、
-  T001L 库存地点名、T006 单位文本、TVKOT/TVTWT 销售组织/渠道名、
-  T005T 国家名）——拆解只得到代码，这一步才把代码变成人能读的
-  名字。消费层 `ZC_*` 在此之上用
-  `@OData.publish` 发布 OData 服务。
-- **Custom Entity 版（文件 08–12，与真实应用同构）**：同一套逻辑
-  的命令式版本——前端是 Filter Bar + 每层一个 Tab，每个 Tab 是
-  一个独立的 Custom Entity，各有自己的 Query Provider 类：
-  头层 Entity 只装变更事件（谁、何时、哪个事务），**刻意不放
-  物料号**，物料号是「被改记录」的属性、属于行项目层；行项目
-  Provider 读 CDPOS 后调用共享引擎类 `ZCL_TABKEY_RESOLVER`
-  完成拆键 → 回读 → 解析名称（与 View 03 同一套偏移和文本表）。
-  用 Custom Entity 是因为这些数据并不存在于任何表里，是运行时
-  算出来的。
-- **MARM 贯穿例**：一条 MARM 的 UMREZ 变更，TABKEY 拆出
-  `MEINH` 后回读 MARM 记录，用户看到的不只是「1 → 12」，而是
-  「这个物料的 KAR 单位换算从 1 改为 12」。
-- **诚实边界**：回读的是源表**当前**记录，历史真相仍在
-  CDPOS 的旧/新值里；记录已删除时关联为空，属正确行为。
-  README 里还对比了另一种做法：用 DD03L / DDIF_FIELDINFO_GET
-  在 ABAP 类或 AMDP 里按 DDIC 动态拆键（通用但更重）与本包
-  固定 substring 映射（简单但写死 S/4HANA 长度）的取舍。
-- **Custom Entity 版的前端（文件 13–15）**：服务定义
-  `ZI_MatChangeService` 把两个 Custom Entity 暴露为两个独立的
-  Entity Set（无导航关联，共同契约是对象类+变更号）；注解文件
-  14 中，Filter Bar 来自头层 Entity 的 SelectionFields，头层
-  LineItem **刻意不含物料号**，行项目 LineItem 才带拆出的键段
-  与解析出的名称；manifest 15 是 OData V4 的 List Report，
-  两个 Tab 分别绑定头/行项目 Set（头 Tab 在前），在头 Tab 选中
-  的变更号作为过滤条件传入行项目 Tab——Tab 切换代替了经典
-  路径的 Object Page 下钻。经典 CDS 路径的前端（06 注解 +
-  07 manifest，OData V2）作为替代路径保留在包里，两条路径
-  二选一，各自只有一份注解来源。
-- **前端（Fiori Elements）**：List Report 做筛选与列表，
-  Object Page 的明细表展示「表 / 物料描述 / 工厂 / 库存地点 /
-  单位 / 字段 / 旧值 → 新值」，全部靠注解驱动。
-- **可运行性验证（文件 16）**：包里带一个 ABAP Unit 测试类
-  `ZCL_TABKEY_RESOLVER_TEST`，专测拆键这一步——`decompose( )`
-  是纯字符串逻辑，六个用例（MARM/MARC/MARD/MVKE/MBEW + 一个
-  过短键的健壮性用例）在任何 ABAP 系统上都能跑绿，不需要
-  配置、不需要 MM 数据；但它只能证明拆键正确，回读与解析
-  名称仍需在有真实数据的系统上做 MM02 端到端验证。
-- **注意点**：`CDPOS` 是超大表，必须用对象类+物料号+日期收窄
-  查询；变更记录属审计数据，真实项目里要再加权限控制
-  （本包仅给通用提示）。
