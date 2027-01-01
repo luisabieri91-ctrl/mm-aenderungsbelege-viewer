@@ -439,3 +439,8 @@ Vier Stufen, von „läuft überall" bis „läuft echt":
    Änderung erscheint im Viewer mit zerlegtem Schlüssel und
    aufgelösten Namen (Deployment-Schritt 5).
 
+---
+
+© 2027 Luisa Bieri. Alle Rechte vorbehalten. Ohne vorherige schriftliche Zustimmung der Autorin darf dieser Code weder kopiert noch kommerziell genutzt oder weiterverbreitet werden.
+
+© 2027 Luisa Bieri. All rights reserved. This code may not be copied, used commercially, or redistributed without the author's prior written permission.
