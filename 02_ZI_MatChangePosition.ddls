@@ -1,0 +1,57 @@
+@AbapCatalog.sqlViewName: 'ZIMATCHGPOS'
+@AbapCatalog.compiler.compareFilter: true
+@AbapCatalog.preserveKey: true
+@AccessControl.authorizationCheck: #CHECK
+@EndUserText.label: 'Material Change Documents - Positions (Interface)'
+@VDM.viewType: #BASIC
+
+/*
+  ---------------------------------------------------------------------------
+  ZI_MatChangePosition
+  Interface view on the change document item table CDPOS,
+  restricted to the change document object class 'MATERIAL'.
+
+  Positions belong to a header via OBJECTCLAS + OBJECTID + CHANGENR
+  (CDHDR 1 : n CDPOS). Each CDPOS row describes ONE changed field:
+  table name, table key, field name, change indicator and old/new value.
+
+  ---------------------------------------------------------------------------
+  TABKEY composition for the material master tables
+  ---------------------------------------------------------------------------
+  CDPOS-TABKEY stores the primary key of the changed record as ONE
+  concatenated string (client included). For the material master the
+  key always starts with MANDT + MATNR and grows with the level:
+
+    MARA  (general data)        : MANDT + MATNR
+    MAKT  (descriptions)        : MANDT + MATNR + SPRAS
+    MARC  (plant data)          : MANDT + MATNR + WERKS
+    MARD  (storage location)    : MANDT + MATNR + WERKS + LGORT
+    MBEW  (valuation)           : MANDT + MATNR + BWKEY + BWTAR
+                                  (BWTAR is often initial/blank)
+    MVKE  (sales data)          : MANDT + MATNR + VKORG + VTWEG
+    MLAN  (tax classification)  : MANDT + MATNR + ALAND
+    MARM  (units of measure)    : MANDT + MATNR + MEINH
+    MLGN  (warehouse data)      : MANDT + MATNR + LGNUM
+
+  This view intentionally delivers TABKEY as one string, exactly as
+  stored. Splitting it into its segments (plant, storage location,
+  valuation area, ...) is optional and belongs to the consumption
+  layer, because the segment layout depends on TABNAME.
+  ---------------------------------------------------------------------------
+*/
+define view ZI_MatChangePosition
+  as select from cdpos
+{
+  key objectclas                              as ObjectClass,
+  key objectid                                as MaterialNumber, // = MATNR, see header view
+  key changenr                                as ChangeNumber,
+  key tabname                                 as TableName,
+  key tabkey                                  as TableKey,       // TABKEY, one string (see note above)
+  key fname                                   as FieldName,
+      chngind                                 as ChangeIndicator, // 'U' update, 'I' insert, 'D' delete, 'E' single field delete
+      value_old                               as ValueOld,
+      value_new                               as ValueNew,
+      text_caseid                             as TextCaseId
+}
+where
+  objectclas = 'MATERIAL'

@@ -1,0 +1,38 @@
+@AbapCatalog.sqlViewName: 'ZIMATCHGHDR'
+@AbapCatalog.compiler.compareFilter: true
+@AbapCatalog.preserveKey: true
+@AccessControl.authorizationCheck: #CHECK
+@EndUserText.label: 'Material Change Documents - Header (Interface)'
+@VDM.viewType: #BASIC
+
+/*
+  ---------------------------------------------------------------------------
+  ZI_MatChangeHeader
+  Interface view on the change document header table CDHDR,
+  restricted to the change document object class 'MATERIAL'
+  (material master changes).
+
+  Note on OBJECTID:
+    For object class MATERIAL, CDHDR-OBJECTID holds the material number
+    (MATNR) in its external (ALPHA-converted) representation, e.g. a
+    numeric material number is stored left-padded with zeroes to 40 chars
+    depending on the system settings. Consumers should pass the material
+    number in the same format as stored, or apply the ALPHA conversion
+    exit in the consuming layer before filtering.
+  ---------------------------------------------------------------------------
+*/
+define view ZI_MatChangeHeader
+  as select from cdhdr
+{
+  key objectclas                              as ObjectClass,
+  key objectid                                as MaterialNumber, // = MATNR (see note above)
+  key changenr                                as ChangeNumber,
+      username                                as UserName,
+      udate                                   as ChangeDate,
+      utime                                   as ChangeTime,
+      tcode                                   as TransactionCode,
+      planchngnr                              as PlannedChangeNumber,
+      act_chngno                              as ActualChangeNumber
+}
+where
+  objectclas = 'MATERIAL'
