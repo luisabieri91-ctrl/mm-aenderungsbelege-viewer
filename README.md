@@ -39,13 +39,17 @@ CDS-Artefakte. Dazu gehören die Interface und Consumption Views,
 die Custom Entities mit ihren Query-Provider-Klassen, die Service
 Definition und die ABAP-Unit-Testklasse. Der Ordner `frontend/`
 folgt dem Aufbau, den SAP Business Application Studio für eine
-generierte Fiori-App anlegt. Die beiden Manifest-Dateien liegen in
-`frontend/webapp/`, und die lokalen Annotationendateien liegen im
-Unterordner `frontend/webapp/annotations/`. Beide Manifest-Dateien
-bleiben bewusst Snippets, denn sie bilden keine vollständige App
-ab. Wer die App erzeugen möchte, generiert sie im BAS und
-übernimmt die Snippets und die Annotationen in das erzeugte
-Projekt.
+generierte Fiori-App anlegt. Der vollständige App-Descriptor
+liegt als `manifest.json` in `frontend/webapp/`; daneben liegen
+dort die `Component.js`, die `index.html` und der Ordner `i18n`,
+und die lokalen Annotationendateien liegen im Unterordner
+`frontend/webapp/annotations/`. Das Manifest beschreibt die App
+des Custom-Entity-Pfads (OData V4 zu den Dateien 08 bis 13). Wer
+stattdessen den klassischen CDS-Pfad (Dateien 01 bis 05) als App
+bauen möchte, generiert die App im BAS und bindet die
+Annotationen der Datei 06 ein; der App-Descriptor dieses Pfads
+entsteht dabei im Generator. Eine kurze Notiz zum Aufbau des
+Frontends und zur Tab-Übergabe steht in `frontend/README.md`.
 
 ## Inhalt
 
@@ -57,7 +61,10 @@ Projekt.
 | `backend/04_ZC_MatChangeHeader.ddls` | Consumption View (Root) mit Assoziation zu den Positionen, `@OData.publish` |
 | `backend/05_ZC_MatChangePosition.ddls` | Consumption View für die Positionen — auf Basis der aufgelösten View (03) |
 | `frontend/webapp/annotations/06_annotations.xml` | Lokale Fiori-Elements-Annotationen (SelectionFields, LineItem, HeaderInfo, Facets) |
-| `frontend/webapp/07_manifest-snippet.json` | Routing- und EntitySet-Konfiguration für die Fiori-App |
+| `frontend/webapp/manifest.json` | **Vollständiger App-Descriptor** der Fiori-App (OData V4): Service und Annotationen in `sap.app`, Modelle und Routing mit dem Zwei-Tab-List-Report in `sap.ui5` |
+| `frontend/webapp/Component.js` | App-Komponente der Fiori-App (`sap/fe/core/AppComponent`, verweist auf das Manifest) |
+| `frontend/webapp/index.html` | Startseite der App (UI5-Bootstrap mit ComponentSupport) |
+| `frontend/webapp/i18n/i18n.properties` | Resource Bundle der App (Titel und Beschreibung) |
 | `backend/08_ZI_MatChangeHeaderCE.ddls` | **Custom Entity der Kopfebene** (nur Änderungsereignis: wer, wann, womit — bewusst ohne Materialnummer), `implementedBy` → Klasse 10 |
 | `backend/09_ZI_MatChangePositionCE.ddls` | **Custom Entity der Positionsebene** (zerlegte Schlüssel, aufgelöste Namen, Alt → Neu, inkl. echtem Namen des Ändernden aus USR21 · ADRP), `implementedBy` → Klasse 11 |
 | `backend/10_ZCL_MAT_CHANGE_HEADER_QP.abap` | Query Provider der Kopfebene: liest `CDHDR`, leitet die Änderungsart aus den Positionen ab |
@@ -65,7 +72,7 @@ Projekt.
 | `backend/12_ZCL_TABKEY_RESOLVER.abap` | Gemeinsame Engine der Provider: TABKEY-Zerlegung, Rücklesen und Namensauflösung als ABAP-Klasse (imperatives Gegenstück zu View 03), dazu `resolve_user_name` (USR21 · ADRP) |
 | `backend/13_ZI_MatChangeService.ddls` | **Service Definition** über beide Custom Entities: zwei getrennte Entity Sets (`MatChangeHeader` / `MatChangePosition`), ein Set pro Tab |
 | `frontend/webapp/annotations/14_annotations-custom-entity.xml` | Lokale Fiori-Elements-Annotationen für beide CE-Entity-Typen (Filter Bar + LineItem pro Ebene, Kopf bewusst ohne Materialnummer) |
-| `frontend/webapp/15_manifest-tabs-snippet.json` | OData-V4-Manifest-Snippet: List Report mit zwei Tabs/Views auf den beiden Entity Sets (Kopf-Tab zuerst, Positions-Tab danach) |
+| `frontend/README.md` | Kurze Notiz zum Frontend: Aufbau des Ordners und die Tab-Übergabe der Änderungsnummer, die sich im Manifest allein nicht ausdrücken lässt |
 | `backend/16_ZCL_TABKEY_RESOLVER_TEST.abap` | **ABAP-Unit-Testklasse** zur TABKEY-Zerlegung (Klasse 12): sechs Fälle (MARM, MARC, MARD, MVKE, MBEW + zu kurzer Schlüssel), läuft ohne Customizing und ohne MM-Daten |
 
 ## Architektur — der echte Ablauf
@@ -230,14 +237,15 @@ erst in der Zerlegung berechnet. Der Provider wendet sie deshalb
 Paging laufen ebenfalls auf den fertigen Zeilen. Eine Custom
 Entity rechnet erst und blättert zuletzt.
 
-## Frontend zu den Custom Entities (Dateien 13–15)
+## Frontend zu den Custom Entities (Dateien 13, 14 und das Manifest)
 
-Die Dateien 08–12 sind nur die halbe App: Ohne Frontend blieben
-die alten Artefakte 06/07 auf den klassischen CDS-Pfad
-(`@OData.publish`, OData V2) verdrahtet — ein List Report mit
-Navigation auf eine Object Page, in dem Kopf und Positionen
-eine flache Master-Detail-Beziehung bilden. Der Custom-Entity-
-Pfad hat sein eigenes Frontend, und es sieht anders aus:
+Die Dateien 08–12 sind nur die halbe App: Ohne Frontend bliebe
+als Frontend-Artefakt nur die Annotationendatei 06 des
+klassischen CDS-Pfads (`@OData.publish`, OData V2) — ein List
+Report mit Navigation auf eine Object Page, in dem Kopf und
+Positionen eine flache Master-Detail-Beziehung bilden. Der
+Custom-Entity-Pfad hat sein eigenes Frontend, und es sieht
+anders aus:
 
 - **Service Definition (13):** `ZI_MatChangeService` exponiert
   beide Custom Entities als **zwei getrennte Entity Sets** —
@@ -257,25 +265,32 @@ Pfad hat sein eigenes Frontend, und es sieht anders aus:
   Namen. Gepflegt wird nur **eine** Quelle: entweder die
   `@UI`-Annotationen in den Entities 08/09 selbst oder diese
   lokale Datei.
-- **Manifest (15):** Ein List Report (OData V4) mit **zwei
-  Tabs/Views** (`views.paths`): Tab 1 „Change Events" auf dem
-  Kopf-Set, Tab 2 „Changed Fields" auf dem Positions-Set —
-  Kopf zuerst, Positionen danach, wie im echten Demo. Der
-  Tabwechsel ersetzt den Drill-down der Object Page. Die
-  gewählte Änderungsnummer wird aus dem Kopf-Tab als Filter
-  in den Positions-Tab übergeben; diese Übergabe ist im
-  generierten App eine kleine List-Report-Erweiterung und im
-  Snippet als Konvention beschrieben (im Manifest allein nicht
-  ausdrückbar).
+- **Manifest (`frontend/webapp/manifest.json`):** Ein
+  vollständiger App-Descriptor, wie ihn der BAS-Generator für
+  den List-Report-Floorplan (OData V4) erzeugt: ein List Report
+  mit **zwei Tabs/Views** (`views.paths`): Tab 1 „Change
+  Events" auf dem Kopf-Set, Tab 2 „Changed Fields" auf dem
+  Positions-Set — Kopf zuerst, Positionen danach, wie im
+  echten Demo. Der Tabwechsel ersetzt den Drill-down der
+  Object Page. Die gewählte Änderungsnummer wird aus dem
+  Kopf-Tab als Filter in den Positions-Tab übergeben; diese
+  Übergabe ist in der generierten App eine kleine
+  List-Report-Erweiterung und steht als Konvention in der
+  Notiz `frontend/README.md`, weil sie sich im Manifest allein
+  nicht ausdrücken lässt.
 
-**Warum bleiben 06/07 im Paket?** Sie sind das Frontend des
-klassischen CDS-Pfads (01–05) und dort weiterhin korrekt: Wer
-den Viewer deklarativ über `@OData.publish` baut, nimmt 06/07.
-Wer ihn so baut, wie er real gebaut wurde — pro Ebene eine
-Custom Entity —, nimmt 13–15. Zwei Pfade, zwei Frontends; die
-Logik (Zerlegung, Rücklesen, Namensauflösung) ist in beiden
-dieselbe, gepflegt wird sie pro Pfad an genau einem Ort
-(View 03 bzw. Klasse 12).
+**Warum bleibt 06 im Paket?** Die Annotationen sind das
+Frontend-Artefakt des klassischen CDS-Pfads (01–05) und dort
+weiterhin korrekt: Wer den Viewer deklarativ über
+`@OData.publish` baut, generiert die App im BAS mit dem
+List-Report-Floorplan und bindet die Datei 06 als lokale
+Annotationen ein; der App-Descriptor dieses Pfads entsteht
+dabei im Generator und liegt dem Paket nicht bei. Wer ihn so
+baut, wie er real gebaut wurde — pro Ebene eine Custom
+Entity —, nimmt 13, 14 und das vollständige `manifest.json`.
+Zwei Pfade, zwei Frontends; die Logik (Zerlegung, Rücklesen,
+Namensauflösung) ist in beiden dieselbe, gepflegt wird sie
+pro Pfad an genau einem Ort (View 03 bzw. Klasse 12).
 
 ## TABKEY-Zerlegung
 
@@ -372,8 +387,9 @@ System. Deshalb gilt:
    `06_annotations.xml` als lokale Annotation im Frontend-Projekt
    einbinden — nur **eine** Quelle pflegen.
 4. **Fiori-App:** App mit dem List-Report-Floorplan generieren
-   (BAS / Web IDE), Routing und EntitySets aus
-   `07_manifest-snippet.json` übernehmen, als BSP/UI5-App deployen
+   (BAS / Web IDE) und `06_annotations.xml` als lokale
+   Annotationen einbinden — der Generator erzeugt den
+   App-Descriptor dieses Pfads —, als BSP/UI5-App deployen
    und im Fiori Launchpad (Katalog, Gruppe, Target Mapping)
    zuweisen.
 5. **Test:** Material in `MM02` ändern — am besten eine
@@ -389,8 +405,9 @@ System. Deshalb gilt:
    und per Service Binding als OData-Service bereitstellen; die
    Fiori-App bekommt pro Ebene/Tab ein eigenes Entity Set
    (Kopf und Position getrennt, Änderungsnummer als Filter
-   übergeben) — Service Definition, Annotationen und das
-   Tab-Manifest liegen als Dateien 13–15 bei. Der CDS-Pfad (01–05) und der Custom-Entity-Pfad
+   übergeben) — Service Definition und Annotationen liegen als
+   Dateien 13 und 14 bei, der App-Descriptor als vollständiges
+   `manifest.json` in `frontend/webapp/`. Der CDS-Pfad (01–05) und der Custom-Entity-Pfad
    teilen sich dieselbe Logik und können parallel existieren —
    gepflegt wird die Zerlegung nur an einem Ort pro Pfad
    (View 03 bzw. Klasse 12).
