@@ -9,7 +9,7 @@
         <Page id="mainPage" title="{i18n>appTitle}">
             <content>
 
-                <!-- Filter bar: eight selection fields plus the Start button -->
+                <!-- Filter bar: nine selection fields plus the Start button -->
                 <Panel id="filterPanel" headerText="{i18n>filterTitle}" class="sapUiSmallMarginBottom">
                     <content>
                         <f:SimpleForm
@@ -51,6 +51,9 @@
 
                                 <Label text="{i18n>salesOrgLabel}" labelFor="salesOrgInput" />
                                 <Input id="salesOrgInput" width="100%" value="{view>/salesOrg}" submit=".onSearch" />
+
+                                <Label text="{i18n>storageLocationLabel}" labelFor="storageLocationInput" />
+                                <Input id="storageLocationInput" width="100%" submit=".onSearch" />
 
                                 <Label text="{i18n>dateFromLabel}" labelFor="dateFromPicker" />
                                 <DatePicker
