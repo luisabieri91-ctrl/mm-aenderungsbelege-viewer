@@ -19,7 +19,7 @@
                             field, old -> new)
 
     The Fiori Elements app binds one tab to each entity set
-    (see 15_manifest-tabs-snippet.json). Switching the tab means
+    (see frontend/webapp/manifest.json). Switching the tab means
     switching the entity set; the app passes the change number
     selected in the header tab as a filter (ChangeNumber) into
     the position tab. There is no navigation property between
@@ -38,10 +38,11 @@
     Create a Service Binding over this Service Definition
     (binding type OData V4 - UI) and publish it locally. The
     annotations for both entity types are in file 14; the
-    manifest wiring for the tabbed List Report is in file 15.
+    manifest wiring for the tabbed List Report is in
+    frontend/webapp/manifest.json.
 
     This is the Custom Entity counterpart to the classic path
-    of files 04-07 (@OData.publish on ZC_MatChangeHeader,
+    of files 04-06 (@OData.publish on ZC_MatChangeHeader,
     OData V2, List Report + Object Page with navigation). Both
     paths expose the same logic; a real project runs ONE of
     them as its frontend (see README, "Frontend zu den
