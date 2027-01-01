@@ -104,8 +104,9 @@ sap.ui.define([
         /**
          * Builds the OData V4 filter array from the current filter-bar
          * values. The provider understands plain EQ filters only; the
-         * level-aware semantics for Plant and SalesOrg (they only restrict
-         * the levels whose key contains them) are implemented server-side.
+         * level-aware semantics for Plant, SalesOrg and StorageLocation
+         * (they only restrict the levels whose key contains them) are
+         * implemented server-side.
          * @param {boolean} bForCount true when the filters are built for a
          *        $count read (same filters, kept as a separate parameter so
          *        count and table reads can diverge later if needed)
@@ -139,6 +140,11 @@ sap.ui.define([
             var sSalesOrg = this.byId("salesOrgInput").getValue().trim();
             if (sSalesOrg) {
                 aFilters.push(new Filter("SalesOrg", FilterOperator.EQ, sSalesOrg));
+            }
+
+            var sStorageLocation = this.byId("storageLocationInput").getValue().trim();
+            if (sStorageLocation) {
+                aFilters.push(new Filter("StorageLocation", FilterOperator.EQ, sStorageLocation));
             }
 
             // The DatePickers use valueFormat "yyyy-MM-dd", which matches
@@ -234,10 +240,17 @@ sap.ui.define([
         /* =========================================================== */
 
         /**
-         * Column configuration for a table: shared leading columns, the
-         * per-level columns of that table, then the shared trailing
-         * columns. kind drives how the cell template is built:
-         * text | user | date | twoLine | changeInd | valueOld | valueNew.
+         * Column configuration for a table, in the shape of the
+         * target form: the shared leading columns, ONE combined
+         * names column of the level (its resolved names joined
+         * with " \u00B7 ", under a header that names them the same
+         * way), on MARC and MARD the plant as its own column
+         * right behind the names, then the shared trailing
+         * columns. The key segments themselves (plant, storage
+         * location, unit, ...) are NOT separate columns - they
+         * belong to the row expansion, as in the target form.
+         * kind drives how the cell template is built:
+         * text | user | date | names | changeInd | valueOld | valueNew.
          * @param {string} sTable table name
          * @returns {object[]} column configuration entries
          */
@@ -249,68 +262,24 @@ sap.ui.define([
                 { headerKey: "colField", kind: "text", path: "FieldName" }
             ];
 
-            var mMaterialName = { headerKey: "colMaterialName", kind: "text", path: "MaterialName" };
+            var mNames = {
+                MARA: { headerKey: "colMaterialName", nameFields: ["MaterialName"] },
+                MAKT: { headerKey: "colMaterialName", nameFields: ["MaterialName"] },
+                MARM: { headerKey: "colNamesMARM", nameFields: ["MaterialName", "UnitOfMeasureText"] },
+                MARC: { headerKey: "colNamesMARC", nameFields: ["MaterialName", "PlantName"] },
+                MARD: { headerKey: "colNamesMARD", nameFields: ["MaterialName", "PlantName", "StorageLocationName"] },
+                MBEW: { headerKey: "colNamesMBEW", nameFields: ["MaterialName", "ValuationAreaName"] },
+                MVKE: { headerKey: "colNamesMVKE", nameFields: ["MaterialName", "SalesOrgName", "DistributionChannelName"] },
+                MLAN: { headerKey: "colNamesMLAN", nameFields: ["MaterialName", "CountryName"] }
+            };
+            var oNames = mNames[sTable] || mNames.MARA;
+            aColumns.push({
+                headerKey: oNames.headerKey, kind: "names",
+                nameFields: oNames.nameFields
+            });
 
-            switch (sTable) {
-                case "MAKT":
-                    aColumns.push(mMaterialName);
-                    aColumns.push({ headerKey: "colLanguage", kind: "text", path: "LanguageKey" });
-                    break;
-                case "MARM":
-                    aColumns.push(mMaterialName);
-                    aColumns.push({
-                        headerKey: "colUnit", kind: "twoLine",
-                        path: "UnitOfMeasure", namePath: "UnitOfMeasureText"
-                    });
-                    break;
-                case "MARC":
-                    aColumns.push({
-                        headerKey: "colPlant", kind: "twoLine",
-                        path: "Plant", namePath: "PlantName"
-                    });
-                    aColumns.push(mMaterialName);
-                    break;
-                case "MARD":
-                    aColumns.push({
-                        headerKey: "colPlant", kind: "twoLine",
-                        path: "Plant", namePath: "PlantName"
-                    });
-                    aColumns.push({
-                        headerKey: "colStorageLocation", kind: "twoLine",
-                        path: "StorageLocation", namePath: "StorageLocationName"
-                    });
-                    aColumns.push(mMaterialName);
-                    break;
-                case "MBEW":
-                    aColumns.push({
-                        headerKey: "colValuationArea", kind: "twoLine",
-                        path: "ValuationArea", namePath: "ValuationAreaName"
-                    });
-                    aColumns.push({ headerKey: "colValuationType", kind: "text", path: "ValuationType" });
-                    aColumns.push(mMaterialName);
-                    break;
-                case "MVKE":
-                    aColumns.push({
-                        headerKey: "colSalesOrg", kind: "twoLine",
-                        path: "SalesOrg", namePath: "SalesOrgName"
-                    });
-                    aColumns.push({
-                        headerKey: "colDistributionChannel", kind: "twoLine",
-                        path: "DistributionChannel", namePath: "DistributionChannelName"
-                    });
-                    aColumns.push(mMaterialName);
-                    break;
-                case "MLAN":
-                    aColumns.push({
-                        headerKey: "colCountry", kind: "twoLine",
-                        path: "DepartureCountry", namePath: "CountryName"
-                    });
-                    aColumns.push(mMaterialName);
-                    break;
-                case "MARA":
-                default:
-                    aColumns.push(mMaterialName);
-                    break;
+            if (sTable === "MARC" || sTable === "MARD") {
+                aColumns.push({ headerKey: "colWerks", kind: "text", path: "Plant" });
             }
 
             aColumns.push({ headerKey: "colChangeInd", kind: "changeInd" });
@@ -355,12 +324,16 @@ sap.ui.define([
                     return new Text({
                         text: { path: "ChangeDate", formatter: ".fmtDate" }
                     });
-                case "twoLine":
-                    return new VBox({
-                        items: [
-                            new Text({ text: "{" + oConfig.path + "}" }),
-                            new Text({ text: "{" + oConfig.namePath + "}" })
-                        ]
+                case "names":
+                    // The level's resolved names in one cell,
+                    // joined with " \u00B7 " (see fmtNames).
+                    return new Text({
+                        text: {
+                            parts: oConfig.nameFields.map(function (sField) {
+                                return { path: sField };
+                            }),
+                            formatter: ".fmtNames"
+                        }
                     });
                 case "changeInd":
                     return new ObjectStatus({
@@ -459,6 +432,19 @@ sap.ui.define([
             return sDate;
         },
 
+        fmtNames: function () {
+            // Joins the non-empty name parts of the combined
+            // names column with " \u00B7 ", as in the target form
+            // ("Demo-Artikel A \u00B7 Werk Z\u00FCrich").
+            var aParts = [];
+            for (var i = 0; i < arguments.length; i++) {
+                if (arguments[i]) {
+                    aParts.push(arguments[i]);
+                }
+            }
+            return aParts.join(" \u00B7 ");
+        },
+
         fmtChangeIndState: function (sIndicator) {
             switch (sIndicator) {
                 case "I":
@@ -526,7 +512,7 @@ sap.ui.define([
                     aSegments.push({
                         segment: "MEINH", label: "MEINH \u00B7 Unit",
                         field: "UnitOfMeasure", nameField: "UnitOfMeasureText",
-                        source: "T006 \u00B7 MSEHT"
+                        source: "T006A \u00B7 MSEHL"
                     });
                     break;
                 case "MARC":
