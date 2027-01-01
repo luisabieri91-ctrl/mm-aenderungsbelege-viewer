@@ -11,19 +11,20 @@ It renders the viewer in the form the package targets — a
 **single-layer protocol** over the position entity set
 `MatChangePosition`:
 
-- one **filter bar** with the eight fields of the viewer
+- one **filter bar** with the nine fields of the viewer
   (Benutzer, Änderungsart, Material / Artikel, Werk,
-  Verkaufsorganisation, Datum von / bis, Suche) and a Start
+  Verkaufsorganisation, Lagerort, Datum von / bis, Suche) and a Start
   button,
 - a hint strip explaining the **level-aware** segment filters
-  (a plant filter bites only on MARC / MARD rows, a sales-org
-  filter only on MVKE — the rule itself is implemented in the
-  backend, files 11/12),
+  (a plant filter bites only on MARC / MARD rows, a storage-location
+  filter only on MARD, a sales-org filter only on MVKE — the rule
+  itself is implemented in the backend, files 11/12),
 - one **tab per table** (MARA, MAKT, MARM, MARC, MARD, MBEW,
   MVKE, MLAN), each tab showing its live filtered row count,
 - a protocol **table whose columns follow the tab's level**
-  (each level shows its own resolved-name columns; MARC/MARD
-  carry a dedicated plant column),
+  (each level shows one combined resolved-name column — its
+  names joined with " · " — and MARC/MARD carry a dedicated
+  plant column behind it),
 - a **row expansion** under the table: the raw TABKEY, its
   segments one by one with their resolved names and sources
   (MAKT · MAKTX, T001W · NAME1, USR21 · ADRP, …), and a
@@ -65,6 +66,7 @@ does with it — file 11 documents the provider side):
 | Material / Artikel | `MaterialNumber` EQ | a single EQ is matched as a **substring** of the material number |
 | Werk | `Plant` EQ | **level-aware**: bites only on MARC / MARD rows |
 | Verkaufsorganisation | `SalesOrg` EQ | **level-aware**: bites only on MVKE rows |
+| Lagerort | `StorageLocation` EQ | **level-aware**: bites only on MARD rows |
 | Datum von / bis | `ChangeDate` GE / LE | per row, from CDHDR (file 09) |
 | Suche | `FullTextSearch` EQ | substring across Belegnr., Feld, Benutzer, Name, Objekt (filter-only element, file 09) |
 | Tab | `TableName` EQ | one read per tab; the counters use the same filters with `$count` |
